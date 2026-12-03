@@ -20,6 +20,7 @@
 # project's deploy_command; the cubeship adapter uses deploy_url and secrets.deploy_token (or the
 # older cubeship_url and secrets.cubeship_token), and fails a deploy unless each app's container
 # stays up afterwards (health_stable_s / health_wait_s tune that).
+# Every job has a time limit, so a stuck one never holds its queue for GitHub's default of 6 hours.
 name: Release
 
 on:
@@ -98,6 +99,7 @@ jobs:
   rc:
     if: github.event_name == 'push' && !github.event.deleted
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       # This line's rc on the pushed commit; empty when the commit already carried another release
       # tag (a cut: no new code), so deploy-test is skipped.
@@ -132,32 +134,26 @@ jobs:
         id: sync
         run: node .release-kit/release.mjs sync --branch "$GITHUB_REF_NAME" --sha "$GITHUB_SHA"
 
+  # A newer rc of the same line cancels this one's deploy to test; other lines wait their turn, and
+  # so does everything with the command adapter. Why it is a file of its own: see deploy-test.yml.
   deploy-test:
     needs: rc
     if: inputs.deploy_test_apps != '' && needs.rc.outputs.tag != ''
-    runs-on: ubuntu-latest
-    outputs:
-      error: ${{ steps.deploy.outputs.error }}
     concurrency:
-      group: release-deploy-test
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - uses: actions/checkout@v5
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: .release-kit
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: lts/*
-          package-manager-cache: false
-      - name: Deploy the line's last rc to the test stage
-        id: deploy
-        run: node .release-kit/release.mjs deploy --stage test --branch "$GITHUB_REF_NAME"
+      group: release-deploy-test-${{ github.ref_name }}
+      cancel-in-progress: ${{ inputs.deploy_adapter == 'cubeship' || (inputs.deploy_adapter == '' && inputs.deploy_command == '') }}
+    uses: ./.github/workflows/deploy-test.yml
+    with:
+      deploy_adapter: ${{ inputs.deploy_adapter }}
+      deploy_command: ${{ inputs.deploy_command }}
+      deploy_url: ${{ inputs.deploy_url }}
+      cubeship_url: ${{ inputs.cubeship_url }}
+      deploy_test_apps: ${{ inputs.deploy_test_apps }}
+      health_stable_s: ${{ inputs.health_stable_s }}
+      health_wait_s: ${{ inputs.health_wait_s }}
+    secrets:
+      deploy_token: ${{ secrets.deploy_token }}
+      cubeship_token: ${{ secrets.cubeship_token }}
 
   final:
     if: >-
@@ -168,6 +164,7 @@ jobs:
       (startsWith(github.event.pull_request.head.ref, 'release/v') ||
        startsWith(github.event.pull_request.head.ref, 'hotfix/v'))
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       error: ${{ steps.final.outputs.error }}
     concurrency:
@@ -207,6 +204,7 @@ jobs:
       (startsWith(github.event.pull_request.base.ref, 'release/v') ||
        startsWith(github.event.pull_request.base.ref, 'hotfix/v'))
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       error: ${{ steps.cleanup.outputs.error }}
     steps:
@@ -238,6 +236,7 @@ jobs:
     needs: [rc, deploy-test, final, cleanup]
     if: always() && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
@@ -269,9 +268,12 @@ jobs:
   deploy:
     if: github.event_name == 'workflow_dispatch' && inputs.command == 'deploy'
     runs-on: ubuntu-latest
+    timeout-minutes: 150
     concurrency:
+      # Stage test: the queue of the rc deploys (deploy-test.yml), which keeps all that wait.
       group: release-deploy-${{ inputs.stage }}
       cancel-in-progress: false
+      queue: ${{ inputs.stage == 'test' && 'max' || 'single' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -300,6 +302,7 @@ jobs:
   cut:
     if: github.event_name == 'workflow_dispatch' && inputs.command != 'deploy'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     concurrency:
       group: release-cut
       cancel-in-progress: false

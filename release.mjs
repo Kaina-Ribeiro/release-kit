@@ -4,7 +4,8 @@
 //
 //   rc           tag vX.Y.Z-rc on a push to release/vX.Y (vX.Y.Z-hf-rc on hotfix/vX.Y), plus a
 //                prerelease; skips a commit that already has a final or an older line's rc (a cut: no
-//                new code); every new candidate takes the next patch of X.Y, release and hotfix alike
+//                new code) or that the line's newest rc or final already contains (an older push
+//                whose job ran late); every new candidate takes the next patch of X.Y, release and hotfix alike
 //                (v0.2.0-rc, v0.2.1-rc, …, then v0.2.2-hf-rc after v0.2.1); rc and final re-runs on an
 //                already-tagged commit create the GitHub release if it is missing
 //   sync        open "chore(sync): merge A into B" into the next open release line
@@ -26,7 +27,7 @@
 //   deploy       deploy a release tag to the test or prod targets through the deploy adapter
 //                (adapters/<name>.mjs: command runs the project's DEPLOY_COMMAND, cubeship deploys
 //                and waits until each app stays up), in order, stopping at the first that fails;
-//                passes deploy-check first
+//                passes deploy-check first; to test, cubeship first cancels older builds still going
 //   status       print the release state of the repo (read-only)
 //   report       after an automatic job (rc, deploy-test, final, cleanup): on a failure open the issue
 //                "Release automation failing: <job> on <line>" (label release-kit) or comment on it
@@ -449,8 +450,14 @@ async function readyAdapter() {
 
 // Deploys the tag to each target in the listed order (e.g. api before web), and stops at the first
 // target that fails, so a broken api never gets a web in front.
+// To test, the adapter first drops the older deploys still building, on every target: a newer rc
+// cancels the job that started them (see .github/workflows/deploy-test.yml) but not the builds
+// themselves, and this deploy would wait behind them. Never in prod.
 async function deployTag(tag, targets, stage) {
   const adapter = await readyAdapter();
+  if (stage === 'test' && adapter?.cancelOlder) {
+    for (const target of targets) await adapter.cancelOlder(target, tag);
+  }
   for (const target of targets) {
     if (!adapter) { act(`deploy ${tag} to ${target}`); continue; }
     await adapter.deploy(target, tag, stage);
@@ -497,6 +504,16 @@ async function cmdRc() {
     return;
   }
   const last = rcs.at(-1);
+  // Rc jobs can run out of order: the job of an older push re-run, or started, after a newer push
+  // got its rc. That rc (or final) already has this code; a new rc here would take a higher number
+  // than it with less code, and be the line's "last rc" that goes to test and to prod.
+  const newest = last ?? finalsOf(line.major, line.minor).at(-1);
+  if (newest && isAncestor(sha, newest.name)) {
+    log(`✓ ${sha.slice(0, 12)} is already in ${newest.name}, a newer candidate of ${branch}: no rc`);
+    summary(`No rc for \`${branch}\`: ${sha.slice(0, 12)} is already in **${newest.name}**`);
+    output('tag', '');
+    return;
+  }
   const tag = rcName(line, nextPatch(line.major, line.minor));
   const previous = last?.name ?? finals().filter((f) => cmpTag(f, parseTag(tag)) < 0).at(-1)?.name;
   log(`${branch} → ${tag} (${last ? `last rc ${last.name}` : 'first rc'})`);

@@ -1,0 +1,86 @@
+# The test-stage deploy of a line's last rc: the deploy-test job of release.yml, in a file of its own
+# because it needs two queues and a job has only one.
+#   - The caller's queue, one per version line: a newer rc of the line cancels this whole run of it
+#     (the newer rc already has that code). Only with the cubeship adapter; a project's own deploy
+#     script (DEPLOY_COMMAND) may not survive being cut, so there the newer rc waits.
+#   - This job's queue, one for the test stage: deploys of different lines (a release and a hotfix)
+#     and manual ones share the same targets, so they wait for each other, and `queue: max` keeps
+#     all that wait (by default GitHub keeps one and drops the rest).
+# The cancelled job leaves its builds going in Cubeship; the adapter cancels those (cancelOlder).
+# Called only by release.yml of this kit, at the same commit. Not installed into repositories.
+name: Deploy to test
+
+on:
+  workflow_call:
+    inputs:
+      deploy_adapter:
+        type: string
+        default: ''
+      deploy_command:
+        type: string
+        default: ''
+      deploy_url:
+        type: string
+        default: ''
+      cubeship_url:
+        type: string
+        default: ''
+      deploy_test_apps:
+        type: string
+        default: ''
+      health_stable_s:
+        type: string
+        default: ''
+      health_wait_s:
+        type: string
+        default: ''
+    secrets:
+      deploy_token:
+        required: false
+      cubeship_token:
+        required: false
+    outputs:
+      error:
+        description: The error from release.mjs, for the report job
+        value: ${{ jobs.deploy.outputs.error }}
+
+env:
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+  GH_TOKEN: ${{ github.token }}
+  DEPLOY_ADAPTER: ${{ inputs.deploy_adapter }}
+  DEPLOY_COMMAND: ${{ inputs.deploy_command }}
+  DEPLOY_URL: ${{ inputs.deploy_url }}
+  DEPLOY_TOKEN: ${{ secrets.deploy_token }}
+  CUBESHIP_URL: ${{ inputs.cubeship_url }}
+  CUBESHIP_TOKEN: ${{ secrets.cubeship_token }}
+  DEPLOY_TEST_APPS: ${{ inputs.deploy_test_apps }}
+  RELEASE_HEALTH_STABLE_S: ${{ inputs.health_stable_s }}
+  RELEASE_HEALTH_WAIT_S: ${{ inputs.health_wait_s }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    outputs:
+      error: ${{ steps.deploy.outputs.error }}
+    concurrency:
+      group: release-deploy-test
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .release-kit
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - name: Deploy the line's last rc to the test stage
+        id: deploy
+        run: node .release-kit/release.mjs deploy --stage test --branch "$GITHUB_REF_NAME"

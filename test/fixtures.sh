@@ -263,6 +263,38 @@ expect fail deploy --stage test v0.3.1-rc --apps demo/test/dead
 echo "  (RELEASE_HEALTH_STABLE_S=0 turns the check off)"
 RELEASE_HEALTH_STABLE_S=0 expect ok deploy --stage test v0.3.1-rc --apps demo/test/dead
 
+echo; echo "=== 8c. a newer deploy to test cancels the older builds still going in Cubeship"
+# What a cancelled deploy-test job leaves behind: a deploy of an older tag, still building.
+ship() { curl -sf -H 'authorization: Bearer test-key' -H 'content-type: application/json' "$@"; }
+leftover() { # app tag
+  ship -X PATCH -d "{\"source\":\"dockerfile\",\"repo\":\"x\",\"ref\":\"$2\"}" "$CUBESHIP_URL/apps/$1" >/dev/null
+  ship -X POST "$CUBESHIP_URL/apps/$1/deploy" | sed -E 's/^\{"id":([0-9]+).*/\1/'
+}
+cancelled() { ship "$CUBESHIP_URL/apps/$1/deployments" | grep -qE "\"id\":$2,[^}]*\"cancelled\":true"; } # app id
+api_old=$(leftover demo/test/api v0.3.0-rc.1); web_old=$(leftover demo/test/web v0.3.0-rc.1)
+expect_out ok "would cancel deploy #$api_old of demo/test/api (v0.3.0-rc.1)" deploy --stage test v0.3.1-rc --dry-run
+check "a dry run cancels nothing" not cancelled demo/test/api "$api_old"
+out=$(node "$kit/release.mjs" deploy --stage test v0.3.1-rc 2>&1); code=$?; printf '%s\n' "$out"
+check "the newer deploy goes through" [ "$code" -eq 0 ]
+check "the older build of the first target is cancelled" cancelled demo/test/api "$api_old"
+check "and the one of the last target" cancelled demo/test/web "$web_old"
+check "both before the first target deploys" \
+  [ "$(grep -nF "cancel deploy #$web_old" <<<"$out" | cut -d: -f1)" -lt "$(grep -nF "set demo/test/api to" <<<"$out" | cut -d: -f1)" ]
+echo "  (a deploy of the same tag is not older: it is waited for)"
+same=$(leftover demo/test/api v0.3.0-rc.1)
+expect_out ok "demo/test/api is already deploying v0.3.0-rc.1 (deploy #$same)" deploy --stage test v0.3.0-rc.1 --apps demo/test/api
+check "and not cancelled" not cancelled demo/test/api "$same"
+echo "  (past the build, a pre-deploy command, e.g. a migration, or the swap may be running: never cut)"
+for app in predeploy swapping; do
+  late=$(leftover demo/test/$app v0.3.0-rc.1)
+  expect_out ok "deploy #$late of demo/test/$app (v0.3.0-rc.1) is past its build ($app)" deploy --stage test v0.3.1-rc --apps demo/test/$app
+  check "the $app one ends by itself" not cancelled demo/test/$app "$late"
+done
+echo "  (Cubeship refuses the cancel: a warning, and the deploy goes on behind the older one)"
+kept=$(leftover demo/test/nocancel v0.3.0-rc.1)
+expect_out ok "could not cancel deploy #$kept of demo/test/nocancel" deploy --stage test v0.3.1-rc --apps demo/test/nocancel
+expect_out fail "no app demo/test/ghost" deploy --stage test v0.3.1-rc --apps demo/test/ghost
+
 echo; echo "=== 9. release day: prod gets the last rc first, the merge only tags it"
 git checkout --quiet -B release/v0.3 origin/release/v0.3
 git merge --quiet --no-ff -X ours "origin/$def" -m "Merge $def into release/v0.3"
@@ -271,7 +303,10 @@ tag v0.3.2-rc origin/release/v0.3
 expect ok deploy --stage test --branch release/v0.3
 merge_into_default release/v0.3
 expect_out fail "prod does not run v0.3.2-rc" final --head release/v0.3 --dry-run
+echo "  (a prod deploy never cancels what prod is doing: it waits for it)"
+prod_old=$(leftover demo/prod/api v0.3.0-rc.1)
 expect ok deploy --stage prod --branch release/v0.3
+check "the older prod deploy was not cancelled" not cancelled demo/prod/api "$prod_old"
 expect_out ok "✓ prod runs v0.3.2-rc" final --head release/v0.3 --dry-run
 kill $mock 2>/dev/null
 unset CUBESHIP_URL CUBESHIP_TOKEN DEPLOY_TEST_APPS DEPLOY_PROD_APPS RELEASE_DEPLOY_POLL_MS
@@ -328,6 +363,27 @@ commit_on release/v0.1 "fix(ABC-2): late"
 branch release/v0.2 origin/release/v0.1
 tag v0.2.0-rc origin/release/v0.2
 expect_out ok "release/v0.1 → v0.1.1-rc" rc --branch release/v0.1 --dry-run
+
+echo; echo "=== 14a. a push whose rc job runs after a newer push's takes no rc"
+fresh late
+branch release/v0.1 "origin/$def"
+commit_on release/v0.1 "feat(ABC-1): one"; tag v0.1.0-rc origin/release/v0.1
+commit_on release/v0.1 "feat(ABC-2): two"; two=$(git rev-parse HEAD)
+commit_on release/v0.1 "feat(ABC-3): three"; tag v0.1.1-rc origin/release/v0.1
+echo "  (two's run was cancelled while it waited, then re-run: v0.1.1-rc already has it)"
+GITHUB_OUTPUT="$scratch/out-late" expect_out ok "is already in v0.1.1-rc" rc --branch release/v0.1 --sha "$two" --dry-run
+check "the rc step outputs an empty tag=, so nothing deploys" grep -qx 'tag=' "$scratch/out-late"
+expect_out ok "is already v0.1.1-rc; nothing to do" rc --branch release/v0.1 --dry-run
+commit_on release/v0.1 "feat(ABC-4): four"
+expect_out ok "release/v0.1 → v0.1.2-rc (last rc v0.1.1-rc)" rc --branch release/v0.1 --dry-run
+echo "  (a shipped hotfix, then a new one on the same line: the old push is in the final)"
+merge_into_default release/v0.1; tag v0.1.2-rc origin/release/v0.1; tag v0.1.2 "origin/$def"
+branch hotfix/v0.1 v0.1.2; commit_on hotfix/v0.1 "fix(ABC-5): five"; five=$(git rev-parse HEAD)
+commit_on hotfix/v0.1 "fix(ABC-6): six"; tag v0.1.3-hf-rc origin/hotfix/v0.1
+merge_into_default hotfix/v0.1; tag v0.1.3-hf "origin/$def"
+expect_out ok "is already in v0.1.3-hf" rc --branch hotfix/v0.1 --sha "$five" --dry-run
+commit_on hotfix/v0.1 "fix(ABC-7): seven"
+expect_out ok "hotfix/v0.1 → v0.1.4-hf-rc" rc --branch hotfix/v0.1 --dry-run
 
 echo; echo "=== 14b. B6 for real (against test/github-mock.mjs): the sync PR, the comments, a refused PR"
 fresh b6
@@ -545,6 +601,31 @@ for f in "$rel" "$dep"; do
 done
 for name in DEPLOY_ADAPTER DEPLOY_COMMAND DEPLOY_URL DEPLOY_TOKEN CUBESHIP_URL CUBESHIP_TOKEN; do
   check "the kit's workflow sets $name" grep -qE "^  $name: " "$kitrel"
+done
+echo "  (the deploy to test: a newer rc of the line cancels the older one; other lines wait)"
+deptest="$kit/.github/workflows/deploy-test.yml"
+job_of() { sed -n "/^  $1:\$/,/^  [a-z]/p" "$2"; } # job file
+check "a line's test deploys share a queue of their own" \
+  grep -qF 'group: release-deploy-test-${{ github.ref_name }}' <(job_of deploy-test "$kitrel")
+check "where a newer one cancels, unless the project's own script deploys" grep -qF \
+  "cancel-in-progress: \${{ inputs.deploy_adapter == 'cubeship' || (inputs.deploy_adapter == '' && inputs.deploy_command == '') }}" \
+  <(job_of deploy-test "$kitrel")
+check "the test stage has one queue for all lines" grep -qx '      group: release-deploy-test' "$deptest"
+check "which cancels nothing" grep -qx '      cancel-in-progress: false' "$deptest"
+check "and drops nothing that waits" grep -qx '      queue: max' "$deptest"
+for job in rc final deploy cut; do
+  check "$job is never cancelled by a newer run" grep -qx '      cancel-in-progress: false' <(job_of $job "$kitrel")
+done
+for key in $(job_of deploy-test "$kitrel" | sed -n '/^    with:/,$p' | grep -oE '^      [a-z_]+' | tr -d ' '); do
+  check "release.yml passes $key, which deploy-test.yml declares" grep -qE "^      $key:$" "$deptest"
+done
+for name in DEPLOY_ADAPTER DEPLOY_COMMAND DEPLOY_URL DEPLOY_TOKEN CUBESHIP_URL CUBESHIP_TOKEN DEPLOY_TEST_APPS \
+  RELEASE_HEALTH_STABLE_S RELEASE_HEALTH_WAIT_S; do
+  check "deploy-test.yml sets $name" grep -qE "^  $name: " "$deptest"
+done
+for f in "$kit"/.github/workflows/*.yml; do
+  check "every job of $(basename "$f") has a time limit" \
+    [ "$(grep -c '^    runs-on:' "$f")" -eq "$(grep -c '^    timeout-minutes:' "$f")" ]
 done
 check "the README gives the one-line install" \
   grep -qF "raw.githubusercontent.com/Kaina-Ribeiro/release-kit/v1/install.sh" "$kit/README.md"

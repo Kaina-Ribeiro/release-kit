@@ -2,12 +2,16 @@
 // waits for the build, then checks that its container comes up and stays up (see waitForHealthy).
 // Reads DEPLOY_URL and DEPLOY_TOKEN, else CUBESHIP_URL and CUBESHIP_TOKEN (installs from before
 // the adapters). RELEASE_HEALTH_STABLE_S and RELEASE_HEALTH_WAIT_S tune the health check.
+// To the test stage, it first cancels the older deploys still building (see cancelOlder).
 // Loaded by release.mjs only for a deploy or the final's check that prod runs the rc.
 // Each deploy also sets the app's env var APP_VERSION to the tag, so the app can show the version
 // it runs. That write never fails a deploy: when Cubeship refuses it, the log warns and goes on.
 
 // Apps that build from Git, whose `ref` can point at a tag.
 const BUILDING_SOURCES = new Set(['dockerfile', 'railpack']);
+// The phases of a deploy before it touches anything that runs: waiting for its turn, building the
+// image, pulling it. After them come the pre-deploy command (a migration, say) and the swap.
+const BUILD_PHASES = new Set(['queued', 'resolving', 'pulling']);
 const DEPLOY_WAIT_MS = 45 * 60 * 1000;
 const DEPLOY_POLL_MS = Number(process.env.RELEASE_DEPLOY_POLL_MS) || 10_000;
 const MAX_POLL_ERRORS = 6;
@@ -51,11 +55,11 @@ export default function create({ dryRun, log, act, warn, fail, Failure, commitOf
   }
 
   // The API answers a bare array, newest first; `{ items }` is accepted too (the MCP tools' shape).
-  async function lastDeployment(ref) {
+  async function deployments(ref) {
     const res = await cubeship('GET', `${appPath(ref)}/deployments`);
-    const list = Array.isArray(res) ? res : (res?.items ?? []);
-    return list[0] ?? null;
+    return Array.isArray(res) ? res : (res?.items ?? []);
   }
+  const lastDeployment = async (ref) => (await deployments(ref))[0] ?? null;
 
   // True when the app is set to `tag` and its latest deploy built that commit successfully.
   async function runs(ref, app, tag) {
@@ -148,7 +152,30 @@ export default function create({ dryRun, log, act, warn, fail, Failure, commitOf
     }
   }
 
-  // Points the app at the tag and deploys it; ends once its container stays up.
+  // Cancels the app's unfinished deploys of anything but `tag`. Cubeship runs one deploy per app at
+  // a time, so without this a newer deploy waits for a build nobody wants any more. Only while it
+  // builds: the version that runs keeps serving. Past the build it is left to end by itself, and
+  // Cubeship runs ours after it. Cancelling only saves time, so a problem here never stops the deploy.
+  async function cancelOlder(ref, tag) {
+    let list;
+    try { list = await deployments(ref); } catch (err) {
+      warn(`${ref}: could not look for older deploys to cancel (${err.cause?.code || err.message}); going on`);
+      return;
+    }
+    for (const d of list.filter((x) => x.status === 'pending' && x.git_sha !== commitOf(tag))) {
+      const which = `deploy #${d.id} of ${ref} (${d.git_branch || 'no ref yet'})`;
+      if (!BUILD_PHASES.has(d.phase)) {
+        log(`  ${which} is past its build (${d.phase}): not cancelling it`);
+        continue;
+      }
+      act(`cancel ${which}: ${tag} replaces it`);
+      if (dryRun) continue;
+      try { await cubeship('POST', `${appPath(ref)}/deployments/${d.id}/cancel`); } catch (err) {
+        warn(`could not cancel ${which} (${err.cause?.code || err.message}); ${tag} deploys after it`);
+      }
+    }
+  }
+
   // Before the deploy, so the new container starts with it. Only APP_VERSION is touched.
   async function setVersion(ref, tag) {
     try {
@@ -159,6 +186,7 @@ export default function create({ dryRun, log, act, warn, fail, Failure, commitOf
     }
   }
 
+  // Points the app at the tag and deploys it; ends once its container stays up.
   async function deploy(ref, tag) {
     const app = await getBuildingApp(ref);
     if (await runs(ref, app, tag)) {
@@ -195,6 +223,7 @@ export default function create({ dryRun, log, act, warn, fail, Failure, commitOf
     missing: 'DEPLOY_URL and DEPLOY_TOKEN',
     configured: () => Boolean(baseUrl() && apiToken()),
     deploy,
+    cancelOlder,
     async runs(ref, tag) {
       const app = await getBuildingApp(ref);
       return { runs: await runs(ref, app, tag), current: app.ref };
