@@ -149,7 +149,8 @@ The kit picks `command` when `DEPLOY_COMMAND` is set, else `cubeship`. `DEPLOY_A
 (`command` or `cubeship`) forces one. The older names `CUBESHIP_URL` and `CUBESHIP_TOKEN` are
 still read by the `cubeship` adapter.
 
-- Test: each new rc is deployed by itself.
+- Test: each new rc is deployed by itself. On Cubeship, a newer rc cancels the deploy of an older
+  one of the same line; a release and a hotfix wait for each other.
 - Prod: only when you run Actions → Deploy, stage `prod`.
 - On release day, `final` tags only if prod runs the last rc.
 
@@ -228,6 +229,7 @@ curl -fsSL https://raw.githubusercontent.com/Kaina-Ribeiro/release-kit/v1.2.0/in
 | `adapters/` | No. `release.mjs` loads one when it deploys or checks prod | The deploy adapters: `command.mjs` (the project's script), `cubeship.mjs` |
 | `checks.sh` | No. The `checks` job runs it | `CHECKS_COMMAND`, or the Node install, lint and typecheck |
 | `.github/workflows/release.yml`, `pr-checks.yml` | No. Reusable workflows (`on: workflow_call`) | The jobs. Each one checks out the project and this kit at `job.workflow_sha` |
+| `.github/workflows/deploy-test.yml` | No. The kit's `release.yml` calls it | The deploy of each rc to the test stage, with its two queues: a newer rc of the line cancels, other lines wait |
 | `workflows/release.yml` | Yes, as `.github/workflows/release.yml` | Caller of the kit's `release.yml@v1`. Passes the project's variables and secrets |
 | `workflows/deploy.yml` | Only with deploys on, as `.github/workflows/deploy.yml` | Caller of the kit's `release.yml@v1` with `command: deploy` (Actions → Deploy) |
 | `workflows/pr-checks.yml` | Yes, as `.github/workflows/pr-checks.yml` | Caller of the kit's `pr-checks.yml@v1` |
@@ -240,7 +242,7 @@ When each job of the release workflow runs:
 
 | Event | Jobs |
 |:--|:--|
-| Push to a version line | `rc` (tag + sync PR), then a deploy to the test stage (when `DEPLOY_TEST_APPS` is set). A commit that already has a tag (e.g. a fresh cut) gets no rc |
+| Push to a version line | `rc` (tag + sync PR), then a deploy to the test stage (when `DEPLOY_TEST_APPS` is set). A commit that already has a tag (e.g. a fresh cut), or that a newer rc already contains, gets no rc |
 | PR merged into a version line | `cleanup`: deletes the feature branch |
 | PR merged into the default branch | `final`: the final tag, plus a sync PR from the default branch into the next open release |
 | Actions → Release (manual) | `cut-release` or `cut-hotfix` |
@@ -274,6 +276,8 @@ What the kit refuses, or does by itself, besides tagging. Details in `RELEASING.
 | Situation | What the kit does |
 |:--|:--|
 | `deploy` with the tag empty | Takes the last rc of the line the run starts from, or the tag it starts from. From the default branch it takes the only open line, and refuses when more than one is open (e.g. a hotfix and a release) |
+| Two rcs of a line close together | On Cubeship, the newer one cancels the older one's deploy to test, and its builds still going. Never another line's, never in prod, never a tag |
+| The Release run of an older push runs late (e.g. a re-run) | Makes no rc when a newer rc already contains that push, so the line's last rc never goes back to older code |
 | `deploy` to prod | Takes an rc only if it contains the default branch, so a hotfix already in prod is never lost. Merge the sync PR first |
 | A deploy "succeeded" but the app died | Fails, unless the adapter sees each target up (your script's exit code; on Cubeship, the container stays up) |
 | `final` while prod runs something else | Refuses until prod runs the last rc. A `command` script that prints nothing for `current` skips this check, with a warning |
@@ -321,6 +325,8 @@ What it covers, among others:
 - The deploy gate, and test and prod deploys.
 - A deploy whose container crashloops or exits although Cubeship calls it "succeeded"
   (section 8b).
+- A newer deploy to test cancels the older builds; prod cancels nothing (sections 8c and 9).
+- An older push whose `rc` job runs late gets no rc (section 14a).
 - Legacy `-rc.N` tags, and hotfix `-hf-rc` → `-hf` tags (section 5).
 - Sections 11 and up each start from their own copy of the source and reproduce one bug.
 - Section 15 mixes legacy and manual tags with a hotfix that switches to `-hf` mid-way.

@@ -102,6 +102,14 @@ pointing back at the previous tag.
 
 - Test stage: any release tag (`vX.Y.Z-rc`, `vX.Y.Z`, `vX.Y.Z-hf-rc` or `vX.Y.Z-hf`), any time.
   Each new rc deploys there by itself; a push that makes no rc (a cut) deploys nothing.
+- Merges close together: every one gets its rc at once, and a newer rc **cancels** the deploy of
+  an older rc of the same line (it already has that code), so the test stage goes straight to the
+  newest. The older Release run ends as "cancelled": nothing to fix, and no issue opens. With
+  merges less than one deploy apart, the test stage gets a whole version only after the last one.
+  - Different lines (a release and a hotfix) and manual deploys never cancel each other: they wait.
+  - With the command adapter nothing is cancelled, since a project's script may not survive being
+    cut: the newer rc waits, and of several that wait on a line only the newest deploys.
+  - Tags, finals and prod deploys are never cancelled.
 - Prod: the last rc of an open line **that contains the default branch** (release day, before
   the merge), or a final (`vX.Y.Z` or `vX.Y.Z-hf`) whose code equals its rc (`vX.Y.Z-rc` or
   `vX.Y.Z-hf-rc`: rollback). An older rc is refused, and
@@ -148,7 +156,9 @@ hotfix and a release): run it from the line's branch instead.
 ### Cubeship adapter
 
 A target is `project/environment/app`. The kit points the app's `ref` at the tag, deploys it and
-waits.
+waits. Cubeship runs one deploy per app at a time, so before a deploy to test the kit cancels the
+older ones still building, on every test target. Past the build (the pre-deploy command, the swap
+of containers) an older one is left to end, and in prod nothing is cancelled.
 
 **The app knows its version.** Before each deploy the kit sets the app's env var `APP_VERSION` to
 the tag (`v1.29.3-rc`), touching no other variable, so the app can show the version it runs. If
@@ -194,6 +204,8 @@ roll back by deploying the previous tag.
 - **`rc` or `final` failed after pushing the tag** (e.g. GitHub could not create the release):
   re-run the failed job. The re-run sees the tag, creates the missing release or prerelease, and
   finishes what the first run left (for `final`: the sync PR, the comments, the branch delete).
+- **`rc` made no tag, "is already in vX.Y.Z-rc"**: not an error. The run of an older push ran after
+  a newer push got its rc, and that rc has the older push's code too. Use the newer rc.
 - **`rc` refused, "already shipped"**: that release line is done. Fixes for prod go through
   `cut-hotfix`; new work goes to the next release.
 

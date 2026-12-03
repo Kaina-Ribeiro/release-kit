@@ -7,6 +7,10 @@
 // Like Cubeship, a succeeded deploy leaves the app's replica `running` and serving whatever its
 // container does; only GET /instance/containers (live, one entry per running container) tells.
 // There demo/test/crash crashloops (a new started_at on every read) and demo/test/dead is gone.
+// Deploys of one app run one at a time, as in Cubeship: one behind an unfinished deploy waits for
+// it. A deploy stays in the phase `resolving` (the build) until it ends, and can be cancelled there;
+// on demo/test/predeploy and demo/test/swapping the older one is already past it (a cancel in the
+// swap answers 409), and demo/test/nocancel refuses every cancel.
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 
@@ -16,7 +20,10 @@ const deploys = new Map();
 let nextId = 1;
 const CRASH = new Set(['demo/test/crash']);
 const DEAD = new Set(['demo/test/dead']);
-for (const ref of ['demo/test/api', 'demo/test/web', 'demo/prod/api', 'demo/prod/web', ...CRASH, ...DEAD]) {
+const PHASE = { 'demo/test/predeploy': 'predeploy', 'demo/test/swapping': 'swapping' };
+const NO_CANCEL = new Set(['demo/test/nocancel']);
+for (const ref of ['demo/test/api', 'demo/test/web', 'demo/prod/api', 'demo/prod/web', ...CRASH, ...DEAD,
+  ...Object.keys(PHASE), ...NO_CANCEL]) {
   apps.set(ref, { source: 'dockerfile', repo: 'https://github.com/example/fixture', dockerfile: 'Dockerfile', ref: 'main' });
   deploys.set(ref, []);
 }
@@ -39,7 +46,7 @@ createServer((req, res) => {
       }
       return send(200, items);
     }
-    const m = /^\/apps\/([^/]+)\/([^/]+)\/([^/]+)(\/deploy|\/env|\/deployments(?:\/(\d+))?)?$/.exec(url.pathname);
+    const m = /^\/apps\/([^/]+)\/([^/]+)\/([^/]+)(\/deploy|\/env|\/deployments(?:\/(\d+)(\/cancel)?)?)?$/.exec(url.pathname);
     if (!m) return send(404, { error: 'no route' });
     const ref = `${m[1]}/${m[2]}/${m[3]}`;
     const app = apps.get(ref);
@@ -62,19 +69,35 @@ createServer((req, res) => {
     }
     if (m[4] === '/env' && req.method === 'GET') return send(200, { vars: app.env ?? {} });
     if (m[4] === '/deploy' && req.method === 'POST') {
-      const d = { id: nextId++, status: 'pending', reads: 0, git_branch: app.ref, git_sha: shaOf(app.ref), duration_ms: 1000, image: 'x', has_logs: false, created_at: new Date().toISOString() };
+      const d = { id: nextId++, status: 'pending', phase: PHASE[ref] ?? 'resolving', cancelled: false, reads: 0, git_branch: app.ref, git_sha: shaOf(app.ref), duration_ms: 1000, image: 'x', has_logs: false, created_at: new Date().toISOString() };
       deploys.get(ref).unshift(d);
       console.error(`[mock] ${ref} deploy #${d.id} of ${app.ref}`);
       return send(202, d);
     }
     // The real API answers a bare array, newest first (the MCP tools wrap it in { items }).
     if (m[4] === '/deployments' && req.method === 'GET') return send(200, deploys.get(ref));
+    if (m[5] && req.method === 'POST' && m[6]) {
+      const d = deploys.get(ref).find((x) => x.id === Number(m[5]));
+      if (!d) return send(404, { error: 'no deploy' });
+      if (NO_CANCEL.has(ref)) return send(403, { error: 'not allowed' });
+      if (d.status !== 'pending') { res.writeHead(204); return res.end(); }
+      if (d.phase === 'swapping') return send(409, { error: 'the deploy is no longer running or cannot be cancelled' });
+      Object.assign(d, { status: 'failed', phase: 'cancelled', cancelled: true, error: 'deploy cancelled' });
+      console.error(`[mock] ${ref} deploy #${d.id} cancelled`);
+      res.writeHead(204);
+      return res.end();
+    }
     if (m[5] && req.method === 'GET') {
       const d = deploys.get(ref).find((x) => x.id === Number(m[5]));
       if (!d) return send(404, { error: 'no deploy' });
+      const ahead = deploys.get(ref).findLast((x) => x.status === 'pending' && x.id < d.id);
+      if (ahead) {
+        if (++ahead.reads >= 2) Object.assign(ahead, { status: 'succeeded', phase: 'done' });
+        return send(200, d);
+      }
       if (d.status === 'pending' && url.searchParams.get('wait') === 'true') return req.socket.destroy();
       if (d.status === 'pending' && ++d.reads >= 2) {
-        d.status = 'succeeded';
+        Object.assign(d, { status: 'succeeded', phase: 'done' });
         app.startedAt = new Date().toISOString();
         app.replicas = [{ deploy: d.id, node: 'control-plane', serving: true, status: 'running' }];
       }
