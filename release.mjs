@@ -31,7 +31,8 @@
 //   status       print the release state of the repo (read-only)
 //   report       after an automatic job (rc, deploy-test, final, cleanup): on a failure open the issue
 //                "Release automation failing: <job> on <line>" (label release-kit) or comment on it
-//                if it is already open; on a success comment "Fixed by <run>" and close it
+//                if it is already open (found by title); on a success comment "Fixed by <run>" and
+//                close it, with any duplicate of it
 //
 // On any failure the error is also written, on one line, as the step output `error` (GITHUB_OUTPUT),
 // for the report job.
@@ -442,7 +443,8 @@ async function readyAdapter() {
   const adapter = await deployAdapter();
   if (adapter.configured()) return adapter;
   if (dryRun) return null;
-  if (!adapterSet()) {
+  // Nothing set at all; half a setup (DEPLOY_URL without the token) says what it lacks instead.
+  if (!adapterSet() && !adapter.partial?.()) {
     fail('no deploy adapter is configured: set DEPLOY_COMMAND (your own script), or DEPLOY_URL and DEPLOY_TOKEN (Cubeship)');
   }
   fail(`the ${adapter.name} deploy adapter needs ${adapter.missing}`);
@@ -585,6 +587,7 @@ async function checkProdRuns(rc, apps, tag) {
   if (!adapter) { log(`  (no deploy credentials: skipping the check that prod runs ${rc})`); return; }
   const behind = [];
   const checked = [];
+  const newer = [];
   for (const target of apps) {
     const { runs, current } = await adapter.runs(target, rc, 'prod');
     if (runs === null) {
@@ -593,6 +596,8 @@ async function checkProdRuns(rc, apps, tag) {
       summary(msg);
     } else if (runs) {
       checked.push(target);
+    } else if (await runsNewerWith(adapter, target, rc, current)) {
+      newer.push(`${target} (${current})`);
     } else {
       behind.push(`${target} (${current})`);
     }
@@ -603,6 +608,17 @@ async function checkProdRuns(rc, apps, tag) {
       + 'then re-run this job.');
   }
   if (checked.length) log(`✓ prod runs ${rc}: ${checked.join(', ')}`);
+  if (newer.length) log(`✓ prod runs a newer release that has ${rc}: ${newer.join(', ')}`);
+}
+
+// A re-run of a final that failed for another reason (a missing deploy secret, say) can find prod
+// already on a later release: a newer release tag whose commit has the rc. The rc's code is in
+// prod, so the final still records the line. A commit or branch name, or an older tag, is not.
+async function runsNewerWith(adapter, target, rc, current) {
+  const later = parseTag(current ?? '');
+  if (!later || cmpTag(later, parseTag(rc)) <= 0) return false;
+  if (!gitOk('rev-parse', '--verify', '--quiet', `refs/tags/${current}`) || !isAncestor(rc, current)) return false;
+  return (await adapter.runs(target, current, 'prod')).runs === true;
 }
 
 async function cmdCutRelease() {
@@ -872,6 +888,19 @@ function failureBody(job, line, runUrl, error) {
   ].join('\n');
 }
 
+// The open issues with this title, oldest first. Found by title, not by label: GitHub silently
+// drops the label when the token may not set labels, and a lookup by label then never finds the
+// issue, so each failure opened a new one.
+async function openIssuesTitled(title) {
+  const found = [];
+  for (let page = 1; page <= 10; page++) {
+    const issues = await api('GET', `/issues?state=open&per_page=100&page=${page}`);
+    found.push(...issues.filter((i) => i.title === title && !i.pull_request));
+    if (issues.length < 100) break;
+  }
+  return found.sort((a, b) => a.number - b.number);
+}
+
 async function reportResult(job, line, result, runUrl, error) {
   const title = `Release automation failing: ${job} on ${line}`;
   if (dryRun && !token()) {
@@ -879,8 +908,8 @@ async function reportResult(job, line, result, runUrl, error) {
     act(result === 'failure' ? `open issue "${title}"` : `close issue "${title}" if one is open`);
     return;
   }
-  const issues = await api('GET', `/issues?state=open&labels=${REPORT_LABEL}&per_page=100`);
-  const open = issues.find((i) => i.title === title && !i.pull_request) ?? null;
+  const all = await openIssuesTitled(title);
+  const open = all[0] ?? null;
   if (result === 'failure') {
     const body = failureBody(job, line, runUrl, error);
     if (open) {
@@ -897,11 +926,14 @@ async function reportResult(job, line, result, runUrl, error) {
     return;
   }
   if (!open) { log(`✓ no open issue for ${job} on ${line}`); return; }
-  act(`close issue #${open.number} ("${title}")`);
-  if (dryRun) return;
-  await api('POST', `/issues/${open.number}/comments`, { body: `Fixed by ${runUrl}` });
-  await api('PATCH', `/issues/${open.number}`, { state: 'closed', state_reason: 'completed' });
-  log(`✓ closed issue #${open.number}: ${title}`);
+  // Every one with the title: the duplicates an older kit opened go with the first.
+  for (const issue of all) {
+    act(`close issue #${issue.number} ("${title}")`);
+    if (dryRun) continue;
+    await api('POST', `/issues/${issue.number}/comments`, { body: `Fixed by ${runUrl}` });
+    await api('PATCH', `/issues/${issue.number}`, { state: 'closed', state_reason: 'completed' });
+    log(`✓ closed issue #${issue.number}: ${title}`);
+  }
 }
 
 // The job already passed or failed: reporting it never changes that, so a GitHub error is a warning.

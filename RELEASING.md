@@ -200,7 +200,13 @@ roll back by deploying the previous tag.
   line (or re-run its last Release run) so it gets an rc, then merge again.
 - **`final` refused, "prod does not run vX.Y.Z-rc"**: the release was merged before prod got its
   last rc. Nothing was tagged and the branch stays. Deploy that rc to prod (Actions → Deploy,
-  stage `prod`), then re-run the failed `final` job.
+  stage `prod`), then re-run the failed `final` job. If prod already runs a newer release that
+  has that rc (it moved on while the `final` kept failing), the re-run tags it without a deploy.
+- **`deploy-test`, `deploy` or `final` refused, "needs the DEPLOY_TOKEN secret"**: `DEPLOY_URL`
+  is set but the Cubeship API key does not reach the kit. Add the secret `DEPLOY_TOKEN`; a key
+  kept as `CUBESHIP_TOKEN` (an install from before `v1.2.0`) works too, but only through
+  callers from `v1.4.1` on: reinstall older ones with `install.sh --force`. A re-run keeps the
+  callers of its commit, so a caller change takes effect from the next push or merge.
 - **`rc` or `final` failed after pushing the tag** (e.g. GitHub could not create the release):
   re-run the failed job. The re-run sees the tag, creates the missing release or prerelease, and
   finishes what the first run left (for `final`: the sync PR, the comments, the branch delete).
@@ -214,12 +220,15 @@ roll back by deploying the previous tag.
 - When an automatic job (`rc`, `deploy-test`, `final`, `cleanup`) fails, the Release run's
   `report` job opens an issue `Release automation failing: <job> on <line>` (label
   `release-kit`) with the run link and the error. Manual runs (Actions → Deploy, cuts) open none.
-- The next failure of the same job on the same line comments on that issue; it never opens a
-  second one. The next success of that job on that line comments `Fixed by <run>` and closes it.
-  A success on another line or job leaves it open.
+- The next failure of the same job on the same line comments on that issue (found by its title,
+  so a label GitHub dropped changes nothing); it never opens a second one. The next success of
+  that job on that line comments `Fixed by <run>` and closes it, with any duplicate an older kit
+  opened. A success on another line or job leaves it open.
 - To act: read the error, find it under "When the automation refuses" above, fix the cause, then
-  re-run the failed job (or push to the line). Do not close the issue by hand while the job still
-  fails: the next failure would open a new one.
+  re-run the failed run (or push to the line). Use **Re-run all jobs**: only that runs the kit's
+  current `@v1`, while "Re-run failed jobs" runs the kit as the first attempt did, without a kit
+  fix released since. Do not close the issue by hand while the job still fails: the next failure
+  would open a new one.
 - If the `report` job cannot reach GitHub, it only warns: the failed job stays red either way.
 
 ## Setup
@@ -279,10 +288,9 @@ becomes `v2`, and each repository moves to it by PR.
      `DEPLOY_TOKEN` secret: a Cubeship API key that can manage the apps. Targets are
      `project/environment/app`, e.g. `npac/itodev/api npac/itodev/web`. The apps must build
      from Git (dockerfile or railpack); the automation sets their `ref` to the tag. The older
-     names `CUBESHIP_URL` and `CUBESHIP_TOKEN` are still read when the new ones are empty, but
-     the callers installed from `v1.2.0` on pass only `DEPLOY_URL` and `DEPLOY_TOKEN`: set those
-     (`install.sh` prints the commands) or the next deploy fails with "no deploy adapter is
-     configured".
+     names `CUBESHIP_URL` and `CUBESHIP_TOKEN` still work when the new ones are empty: the
+     callers pass them in their place (from `v1.4.1` on; callers from `v1.2.0` to `v1.4.0`
+     pass only the new names, so reinstall them with `install.sh --force`).
    The Cubeship health check after each deploy reads Cubeship's live containers, so the key needs view on
    servers (Cubeship's Deploy role has it). Optional variables: `RELEASE_HEALTH_STABLE_S`, how
    long a new container must run without restarting (default `60`; `0` turns the check off), and

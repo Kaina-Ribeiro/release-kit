@@ -516,6 +516,30 @@ check "it says what fixed it" grep -qx "comment #1: Fixed by https://x/runs/4" "
 check "it is closed" grep -qx "closed #1" "$issues"
 expect_out ok "opened issue #2" \
   report --job final --line release/v0.3 --result failure --run-url https://x/runs/5 --error "once more"
+echo "  (GitHub dropped the label: the next failure still finds the issue, by its title)"
+touch "$scratch/ghmock-iss/drop-labels"
+expect_out ok "opened issue #3" \
+  report --job deploy-test --line release/v0.5 --result failure --run-url https://x/runs/6 --error "no token"
+check "GitHub dropped its label" \
+  grep -qx "issue #3 \[\]: Release automation failing: deploy-test on release/v0.5" "$issues"
+expect_out ok "commented on issue #3" \
+  report --job deploy-test --line release/v0.5 --result failure --run-url https://x/runs/7 --error "no token"
+check "the same failure opens no second issue, label or not" not grep -q '^issue #4' "$issues"
+echo "  (duplicates an older kit opened: a failure comments on the oldest, a success closes them all)"
+for n in 4 5; do
+  node -e 'fetch(process.argv[1], { method: "POST", headers: { authorization: "Bearer test-token" },
+    body: JSON.stringify({ title: process.argv[2], body: "older kit" }) }).then((r) => process.exit(r.ok ? 0 : 1))' \
+    "$GITHUB_API_URL/repos/o/r/issues" "Release automation failing: deploy-test on release/v0.5"
+  check "[fixture] duplicate issue #$n" grep -qx "issue #$n \[\]: Release automation failing: deploy-test on release/v0.5" "$issues"
+done
+expect_out ok "commented on issue #3" \
+  report --job deploy-test --line release/v0.5 --result failure --run-url https://x/runs/8 --error "again"
+expect_out ok 'would close issue #5' \
+  report --job deploy-test --line release/v0.5 --result success --run-url https://x/runs/9 --dry-run
+expect ok report --job deploy-test --line release/v0.5 --result success --run-url https://x/runs/9
+for n in 3 4 5; do check "a success closes issue #$n" grep -qx "closed #$n" "$issues"; done
+check "and leaves the other job's issue open" not grep -qx "closed #2" "$issues"
+rm "$scratch/ghmock-iss/drop-labels"
 kill $ghmock 2>/dev/null
 export GH_TOKEN=; unset GITHUB_API_URL
 echo "  (no token: a dry run cannot look for an open issue)"
@@ -550,6 +574,16 @@ DEPLOY_ADAPTER=cubeship DEPLOY_URL=http://127.0.0.1:47128 DEPLOY_TOKEN=test-key 
 DEPLOY_ADAPTER=foo expect_out fail 'DEPLOY_ADAPTER must be one of: cubeship' deploy --stage test --branch release/v0.1
 expect_out fail "no deploy adapter is configured: set DEPLOY_COMMAND" deploy --stage test --branch release/v0.1
 DEPLOY_ADAPTER=cubeship expect_out fail "the cubeship deploy adapter needs DEPLOY_URL and DEPLOY_TOKEN" deploy --stage test --branch release/v0.1
+echo "  (half a Cubeship setup: the error names what is missing, never \"no deploy adapter\")"
+out=$(DEPLOY_URL=http://127.0.0.1:47128 node "$kit/release.mjs" deploy --stage test --branch release/v0.1 2>&1); printf '%s\n' "$out"
+check "DEPLOY_URL without a token: it asks for the DEPLOY_TOKEN secret" \
+  grep -qF "the cubeship deploy adapter needs the DEPLOY_TOKEN secret" <<<"$out"
+check "and says a token kept as CUBESHIP_TOKEN is not passed" grep -qF "CUBESHIP_TOKEN" <<<"$out"
+check "not that no adapter is configured" not grep -qF "no deploy adapter is configured" <<<"$out"
+CUBESHIP_URL=http://127.0.0.1:47128 expect_out fail "the cubeship deploy adapter needs the DEPLOY_TOKEN secret" \
+  deploy --stage test --branch release/v0.1
+out=$(DEPLOY_TOKEN=test-key node "$kit/release.mjs" deploy --stage test --branch release/v0.1 2>&1); printf '%s\n' "$out"
+check "a token without DEPLOY_URL: it asks for DEPLOY_URL only" grep -qE "needs DEPLOY_URL$" <<<"$out"
 expect_out ok "would deploy v0.1.0-rc to demo/test/api" deploy --stage test --branch release/v0.1 --dry-run
 # release.mjs alone (no adapters/): the commands that do not deploy work, a deploy says what is missing
 cp "$kit/release.mjs" "$scratch/alone.mjs"
@@ -590,7 +624,14 @@ check "the release caller offers only the cuts" grep -qF "options: [cut-release,
 check "the release caller has no stage or tag input" not grep -qE "inputs\.(stage|tag)" "$rel"
 check "the deploy caller runs the kit's deploy" grep -qE "^      command: deploy$" "$dep"
 check "the deploy caller is a manual workflow only" not grep -qE "^  (push|pull_request):" "$dep"
-check "no caller names Cubeship" not grep -rqi cubeship "$kit/workflows"
+for f in "$rel" "$dep"; do
+  check "$(basename "$f") falls back to CUBESHIP_URL" grep -qxF '      deploy_url: ${{ vars.DEPLOY_URL || vars.CUBESHIP_URL }}' "$f"
+  check "$(basename "$f") falls back to the CUBESHIP_TOKEN secret" \
+    grep -qxF '      deploy_token: ${{ secrets.DEPLOY_TOKEN || secrets.CUBESHIP_TOKEN }}' "$f"
+  stray=$(grep -i cubeship "$f" | grep -vE '^#|vars\.DEPLOY_URL \|\| vars\.CUBESHIP_URL|secrets\.DEPLOY_TOKEN \|\| secrets\.CUBESHIP_TOKEN')
+  check "$(basename "$f") names Cubeship only there and in its header" [ -z "$stray" ]
+done
+check "pr-checks.yml names no Cubeship" not grep -qi cubeship "$kit/workflows/pr-checks.yml"
 for f in "$rel" "$dep"; do
   for key in $(sed -n '/^    with:/,/^    secrets:/p' "$f" | grep -oE '^      [a-z_]+' | tr -d ' '); do
     check "$(basename "$f") passes $key, which the kit declares" grep -qE "^      $key:$" "$kitrel"
@@ -695,9 +736,9 @@ check "it says to re-run with --force" grep -qF "re-run with --force" <<<"$out"
 out=$(inst "$scratch/inst-c" --force); printf '%s\n' "$out"
 check "an old Release caller with deploy keeps deploys on" [ -f "$scratch/inst-c/$wf/deploy.yml" ]
 check "the new Release offers only the cuts" grep -qF "options: [cut-release, cut-hotfix]" "$scratch/inst-c/$wf/release.yml"
-check "it prints the move to DEPLOY_URL and DEPLOY_TOKEN" \
+check "it says the old names keep working" grep -qF "deploys keep working" <<<"$out"
+check "and prints the optional move to DEPLOY_URL and DEPLOY_TOKEN" \
   grep -qE "gh variable set DEPLOY_URL .*CUBESHIP_URL" <<<"$out"
-check "and why: without it the next deploy fails" grep -qF "no deploy adapter is configured" <<<"$out"
 newrepo inst-d
 (cd "$scratch/inst-d" && inst >/dev/null)
 check "no target: installs into the current folder" [ -f "$scratch/inst-d/$wf/release.yml" ]
@@ -717,6 +758,26 @@ for f in release deploy pr-checks; do
   check "and leaves no @v1 in $f.yml" not grep -qF "@v1" "$scratch/inst-g/$wf/$f.yml"
 done
 check "install.sh parses" bash -n "$kit/install.sh"
+
+echo; echo "=== 24. a final re-run after prod moved on to a newer release that has the rc"
+fresh movedon
+branch release/v0.1 "origin/$def"; commit_on release/v0.1 "feat(ABC-1): first"; tag v0.1.0-rc origin/release/v0.1
+before_merge=$(git rev-parse "origin/$def")
+merge_into_default release/v0.1 # its final failed (e.g. no deploy token), so v0.1 has no final yet
+branch release/v0.2 "origin/$def"; commit_on release/v0.2 "feat(ABC-2): second"; tag v0.2.0-rc origin/release/v0.2
+export DEPLOY_COMMAND="bash $kit/test/deploy-command.sh" DEPLOY_STATE="$scratch/movedon-state"; mkdir "$DEPLOY_STATE"
+echo v0.2.0-rc > "$DEPLOY_STATE/prod-web" # prod went on to v0.2 while the final of v0.1 kept failing
+DEPLOY_PROD_APPS=web expect_out ok "✓ prod runs a newer release that has v0.1.0-rc: web (v0.2.0-rc)" \
+  final --head release/v0.1 --dry-run
+git rev-parse "$before_merge" | cut -c1-12 > "$DEPLOY_STATE/prod-web" # an older commit, without the rc
+DEPLOY_PROD_APPS=web expect_out fail "prod does not run v0.1.0-rc: web (" final --head release/v0.1 --dry-run
+git -c user.name='github-actions[bot]' tag -a v0.0.9-rc "$before_merge" -m v0.0.9-rc
+echo v0.0.9-rc > "$DEPLOY_STATE/prod-web" # an older release tag
+DEPLOY_PROD_APPS=web expect_out fail "prod does not run v0.1.0-rc: web (v0.0.9-rc)" final --head release/v0.1 --dry-run
+git tag -d v0.0.9-rc >/dev/null
+echo some-branch > "$DEPLOY_STATE/prod-web" # not a release tag
+DEPLOY_PROD_APPS=web expect_out fail "prod does not run v0.1.0-rc: web (some-branch)" final --head release/v0.1 --dry-run
+unset DEPLOY_COMMAND DEPLOY_STATE
 
 echo
 if [ $misses -ne 0 ]; then echo "✗ $misses expectation(s) missed"; exit 1; fi

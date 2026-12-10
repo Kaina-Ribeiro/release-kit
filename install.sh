@@ -161,13 +161,14 @@ Deploys are off. To let the kit deploy too, run this again with --deploy.
 fi
 
 # A Release workflow from before the Deploy workflow passed CUBESHIP_URL and CUBESHIP_TOKEN; the
-# new callers pass DEPLOY_URL and DEPLOY_TOKEN only.
+# new callers pass DEPLOY_URL and DEPLOY_TOKEN, else those two in their place.
 renames=''
 if [ -n "$old_release" ]; then
   renames="
 Your Release workflow was the old one, with deploy in its menu. The new callers pass DEPLOY_URL
-and the secret DEPLOY_TOKEN; with only CUBESHIP_URL and CUBESHIP_TOKEN set, the next deploy fails
-with \"no deploy adapter is configured\". Copy them to the new names before merging:
+and the secret DEPLOY_TOKEN, and CUBESHIP_URL and CUBESHIP_TOKEN when those are empty: nothing to
+copy, deploys keep working. To move to the new names anyway (the secret needs a person: it cannot
+be read back):
 
   gh variable set DEPLOY_URL --repo $repo --body \"\$(gh variable get CUBESHIP_URL --repo $repo)\"
   gh secret set DEPLOY_TOKEN --repo $repo   # paste the CUBESHIP_TOKEN value (secrets cannot be read back)
