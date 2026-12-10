@@ -16,7 +16,7 @@ O programa que faz isso se chama *runner*. Em repositório privado, o GitHub nã
 |:--|:--|
 | Ligar os runners de um repo (3 por padrão) | `.\runner\ligar.ps1 Kaina-Ribeiro/lojinha-do-cafezin` |
 | Ligar com mais runners | `.\runner\ligar.ps1 Kaina-Ribeiro/npac-corporation-crm -Runners 4` |
-| Mandar os jobs do repo para o PC (uma vez por repo) | `'["self-hosted","release-kit"]' \| gh variable set RUNS_ON --repo <dono>/<repo>` |
+| Mandar os jobs do repo para o PC (uma vez por repo) | `$OutputEncoding = [Text.UTF8Encoding]::new($false); '["self-hosted","release-kit"]' \| gh variable set RUNS_ON --repo <dono>/<repo>` |
 | Desligar todos (os jobs esperam na fila) | `.\runner\desligar.ps1` |
 | Desligar só um repo | `.\runner\desligar.ps1 Kaina-Ribeiro/lojinha-do-cafezin` |
 | Voltar para a máquina do GitHub (paga em repo privado) | `gh variable delete RUNS_ON --repo <dono>/<repo>` |

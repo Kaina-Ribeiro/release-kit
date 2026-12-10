@@ -56,5 +56,6 @@ Write-Output "Online on ${Repo}: $($names -join ', ')"
 $runsOn = gh variable get RUNS_ON --repo $Repo 2>$null
 if ($runsOn) { Write-Output "RUNS_ON = $runsOn" } else {
   Write-Output 'RUNS_ON is not set, so jobs still go to GitHub. To send them here:'
-  Write-Output "  '[""self-hosted"",""release-kit""]' | gh variable set RUNS_ON --repo $Repo"
+  # The encoding line keeps Windows PowerShell from putting a BOM before the JSON, which fromJSON rejects.
+  Write-Output "  `$OutputEncoding = [Text.UTF8Encoding]::new(`$false); '[""self-hosted"",""release-kit""]' | gh variable set RUNS_ON --repo $Repo"
 }
