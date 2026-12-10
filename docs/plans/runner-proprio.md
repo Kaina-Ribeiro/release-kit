@@ -44,9 +44,9 @@ A Lojinha virou privada em 10/12/2026 ~13h40. Só tem ambiente de teste (ITODEV)
 | 1.2 | Kit: pasta `runner/` (`docker-compose.yml`, `Dockerfile`, `entrypoint.sh`, `.env.example`, `ligar.ps1`, `desligar.ps1`) e seção no README | ✅ |
 | 1.3 | Registrar 3 runners na Lojinha (`pc-estafeta-lojinha-do-cafezin-1..3`, label `release-kit`) | ✅ online |
 | 1.4 | Criar a variável `RUNS_ON` na Lojinha | ❌ barrado pelo verificador de permissões desta sessão; precisa do Gabriel |
-| 1.5 | PR de teste na Lojinha: `ci.yml` com `RUNS_ON` e callers na branch do kit; todas as verificações verdes no PC | ⏳ |
-| 1.6 | Provar se o bloqueio de cobrança atrapalha o runner próprio (jobs, cache, artefatos) | ⏳ |
-| 1.7 | Deploy de teste com o repo privado: rc no ITODEV, `/api/health` ok | ⏳ |
+| 1.5 | PR de teste na Lojinha ([#64](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/64)): `ci.yml` com `RUNS_ON` e callers na branch do kit; todas as verificações verdes no PC | 🔨 PR aberto; espera 1.4 |
+| 1.6 | Provar se o bloqueio de cobrança atrapalha o runner próprio (jobs, cache, artefatos) | 🔨 sem `RUNS_ON`, os 6 jobs do #64 **começaram** na máquina do GitHub às 16:40Z (`conventions` passou em 11 s): hoje não há bloqueio. Cancelados para não gastar minutos. Falta o lado do runner próprio |
+| 1.7 | Deploy de teste com o repo privado: rc no ITODEV, `/api/health` ok | 🔨 o Cubeship clonou a Lojinha privada: deploy 1085 de `v0.1.55-rc` às 16:41Z, `succeeded`, health `{"ok":true,"db":true}`. Falta pelo kit, no runner |
 | 1.8 | Anotar o tempo do CI no PC | ⏳ |
 | 1.9 | Com o sim do Gabriel: merge do PR do kit no `master` e release 1.5.0; depois um PR na Lojinha volta os callers para `@v1` | ⏳ |
 
