@@ -13,8 +13,8 @@
 #   ticket_pattern  regex for ticket ids (default: [A-Z][A-Z0-9]+-\d+, e.g. ABC-12)
 #
 # Machine: every job runs on vars.RUNS_ON, read here and not passed as an input, so callers pinned at
-# @v1 need no change. JSON, e.g. ["self-hosted","lojinha"] for the runner in runner/ (private
-# repositories only); unset = ubuntu-latest. Deleting the variable sends the jobs back to GitHub.
+# @v1 need no change. A runner label: release-kit for the runner in runner/ (private repositories
+# only); unset = ubuntu-latest. A plain label, not JSON, so any shell sets it without quoting. Deleting the variable sends the jobs back to GitHub.
 name: PR checks
 
 on:
@@ -35,7 +35,7 @@ on:
 
 jobs:
   checks:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -61,7 +61,7 @@ jobs:
         run: bash "$RUNNER_TEMP/release-kit/checks.sh"
 
   conventions:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5

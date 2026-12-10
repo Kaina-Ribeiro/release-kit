@@ -229,11 +229,11 @@ PC; `ligar.ps1` refuses it.
 2. Send the jobs to them, once per repository:
 
    ```powershell
-   $OutputEncoding = [Text.UTF8Encoding]::new($false); '["self-hosted","release-kit"]' | gh variable set RUNS_ON --repo <owner>/<repo>
+   gh variable set RUNS_ON --body release-kit --repo <owner>/<repo>
    ```
 
    The kit's jobs read `RUNS_ON`. The project's own workflows use the same line:
-   `runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}`.
+   `runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}`.
 
 | You want to | Do |
 |:--|:--|

@@ -10,8 +10,8 @@
 # Called only by release.yml of this kit, at the same commit. Not installed into repositories.
 #
 # Machine: every job runs on vars.RUNS_ON, read here and not passed as an input, so callers pinned at
-# @v1 need no change. JSON, e.g. ["self-hosted","lojinha"] for the runner in runner/ (private
-# repositories only); unset = ubuntu-latest. Deleting the variable sends the jobs back to GitHub.
+# @v1 need no change. A runner label: release-kit for the runner in runner/ (private repositories
+# only); unset = ubuntu-latest. A plain label, not JSON, so any shell sets it without quoting. Deleting the variable sends the jobs back to GitHub.
 name: Deploy to test
 
 on:
@@ -63,7 +63,7 @@ env:
 
 jobs:
   deploy:
-    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 150
     outputs:
       error: ${{ steps.deploy.outputs.error }}

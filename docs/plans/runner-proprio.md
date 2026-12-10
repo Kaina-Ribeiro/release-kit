@@ -16,7 +16,7 @@ O programa que faz isso se chama *runner*. Em repositório privado, o GitHub nã
 |:--|:--|
 | Ligar os runners de um repo (3 por padrão) | `.\runner\ligar.ps1 Kaina-Ribeiro/lojinha-do-cafezin` |
 | Ligar com mais runners | `.\runner\ligar.ps1 Kaina-Ribeiro/npac-corporation-crm -Runners 4` |
-| Mandar os jobs do repo para o PC (uma vez por repo) | `$OutputEncoding = [Text.UTF8Encoding]::new($false); '["self-hosted","release-kit"]' \| gh variable set RUNS_ON --repo <dono>/<repo>` |
+| Mandar os jobs do repo para o PC (uma vez por repo) | `gh variable set RUNS_ON --body release-kit --repo <dono>/<repo>` |
 | Desligar todos (os jobs esperam na fila) | `.\runner\desligar.ps1` |
 | Desligar só um repo | `.\runner\desligar.ps1 Kaina-Ribeiro/lojinha-do-cafezin` |
 | Voltar para a máquina do GitHub (paga em repo privado) | `gh variable delete RUNS_ON --repo <dono>/<repo>` |
@@ -28,7 +28,7 @@ O programa que faz isso se chama *runner*. Em repositório privado, o GitHub nã
 
 ## Decisões (não revisitar)
 
-- **Máquina por variável:** `runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}` nos workflows reutilizáveis do kit (`release.yml`, `pr-checks.yml`, `deploy-test.yml`) e no CI próprio de cada repo. Sem a variável, tudo como antes. O kit lê `vars.RUNS_ON` direto (não por input), então os callers em `@v1` não mudam.
+- **Máquina por variável:** `runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}` nos workflows reutilizáveis do kit (`release.yml`, `pr-checks.yml`, `deploy-test.yml`) e no CI próprio de cada repo. Sem a variável, tudo como antes. O kit lê `vars.RUNS_ON` direto (não por input), então os callers em `@v1` não mudam.
 - **Runner em contêiner** (`runner/` no kit): imagem oficial do GitHub (`ghcr.io/actions/actions-runner`) + `xz` e `zstd`. Nada instalado no Windows. Nenhuma pasta do PC montada.
 - **Docker-in-Docker, um motor por runner** (troca: o contêiner do motor roda `privileged` dentro da VM do Docker Desktop e cada runner baixa as próprias imagens; em troca, dois jobs nunca disputam a porta 5435 e um job não vê os contêineres do PC). O runner divide a rede com o seu motor, então `localhost:5435` funciona como na máquina do GitHub.
 - **Só repo privado.** O `release-kit` é público e continua em `ubuntu-latest` (`test.yml`, `kit-release.yml`; o teste do kit garante).

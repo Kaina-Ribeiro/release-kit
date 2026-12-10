@@ -670,7 +670,7 @@ for f in "$kit"/.github/workflows/*.yml; do
 done
 for f in release pr-checks deploy-test; do
   check "every job of $f.yml runs on vars.RUNS_ON, else ubuntu-latest" \
-    not grep -vqxF "    runs-on: \${{ fromJSON(vars.RUNS_ON || '\"ubuntu-latest\"') }}" <(grep '^    runs-on:' "$kit/.github/workflows/$f.yml")
+    not grep -vqxF "    runs-on: \${{ vars.RUNS_ON || 'ubuntu-latest' }}" <(grep '^    runs-on:' "$kit/.github/workflows/$f.yml")
 done
 for f in test kit-release; do
   check "the kit's own $f.yml stays on GitHub's machine (the kit is public)" \

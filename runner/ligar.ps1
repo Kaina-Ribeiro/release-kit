@@ -1,7 +1,7 @@
 <#
 Starts the self-hosted runners of one PRIVATE repository in this PC's Docker, and waits until
 GitHub sees them online. Jobs go to them only where the repository variable RUNS_ON is
-["self-hosted","release-kit"].
+release-kit (the runners' label).
 
   .\runner\ligar.ps1 Kaina-Ribeiro/lojinha-do-cafezin
   .\runner\ligar.ps1 Kaina-Ribeiro/npac-corporation-crm -Runners 4
@@ -56,6 +56,5 @@ Write-Output "Online on ${Repo}: $($names -join ', ')"
 $runsOn = gh variable get RUNS_ON --repo $Repo 2>$null
 if ($runsOn) { Write-Output "RUNS_ON = $runsOn" } else {
   Write-Output 'RUNS_ON is not set, so jobs still go to GitHub. To send them here:'
-  # The encoding line keeps Windows PowerShell from putting a BOM before the JSON, which fromJSON rejects.
-  Write-Output "  `$OutputEncoding = [Text.UTF8Encoding]::new(`$false); '[""self-hosted"",""release-kit""]' | gh variable set RUNS_ON --repo $Repo"
+  Write-Output "  gh variable set RUNS_ON --body release-kit --repo $Repo"
 }
