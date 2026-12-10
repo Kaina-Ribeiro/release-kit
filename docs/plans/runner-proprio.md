@@ -2,7 +2,7 @@
 
 **Objetivo:** tirar da internet o código e a auditoria dos clientes (Lojinha, totem, NPAC) sem pagar minutos de Actions.
 
-**Status:** 🔨 fase 1 (piloto na Lojinha) em andamento. Escrito em 10/12/2026. Legenda: ⏳ pendente · 🔨 fazendo · ✅ pronto · ❌ travado.
+**Status:** 🔨 fase 1 pronta no PC (10/12/2026); falta o sim do Gabriel para o kit 1.5.0 (1.9). Legenda: ⏳ pendente · 🔨 fazendo · ✅ pronto · ❌ travado.
 
 ## Como funciona, em uma linha
 
@@ -43,11 +43,11 @@ A Lojinha virou privada em 10/12/2026 ~13h40. Só tem ambiente de teste (ITODEV)
 | 1.1 | Kit: `runs-on` por `RUNS_ON` nos 3 workflows reutilizáveis, com teste em `test/fixtures.sh` | ✅ branch `feat/runner-proprio` |
 | 1.2 | Kit: pasta `runner/` (`docker-compose.yml`, `Dockerfile`, `entrypoint.sh`, `.env.example`, `ligar.ps1`, `desligar.ps1`) e seção no README | ✅ |
 | 1.3 | Registrar 3 runners na Lojinha (`pc-estafeta-lojinha-do-cafezin-1..3`, label `release-kit`) | ✅ online |
-| 1.4 | Criar a variável `RUNS_ON` na Lojinha | ❌ barrado pelo verificador de permissões desta sessão; precisa do Gabriel |
-| 1.5 | PR de teste na Lojinha ([#64](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/64)): `ci.yml` com `RUNS_ON` e callers na branch do kit; todas as verificações verdes no PC | 🔨 PR aberto; espera 1.4 |
-| 1.6 | Provar se o bloqueio de cobrança atrapalha o runner próprio (jobs, cache, artefatos) | 🔨 sem `RUNS_ON`, os 6 jobs do #64 **começaram** na máquina do GitHub às 16:40Z (`conventions` passou em 11 s): hoje não há bloqueio. Cancelados para não gastar minutos. Falta o lado do runner próprio |
-| 1.7 | Deploy de teste com o repo privado: rc no ITODEV, `/api/health` ok | 🔨 o Cubeship clonou a Lojinha privada: deploy 1085 de `v0.1.55-rc` às 16:41Z, `succeeded`, health `{"ok":true,"db":true}`. Falta pelo kit, no runner |
-| 1.8 | Anotar o tempo do CI no PC | ⏳ |
+| 1.4 | Criar a variável `RUNS_ON` na Lojinha | ✅ `release-kit` (com o sim do Gabriel). Primeiro tentei JSON: o PowerShell 5.1 pôs um BOM e o `fromJSON` falhou; por isso virou um rótulo simples |
+| 1.5 | PR de teste na Lojinha ([#64](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/64)): `ci.yml` com `RUNS_ON` e callers na branch do kit; todas as verificações verdes no PC | ✅ 6 de 6 verdes, todos em `pc-estafeta-lojinha-do-cafezin-1..3` (runs 48600719694 e 48600721008). Achado: Node 26 (`lts/*`) não traz `corepack`; corrigido no `checks.sh` do kit. Não fazer merge do #64 |
+| 1.6 | Provar se o bloqueio de cobrança atrapalha o runner próprio (jobs, cache, artefatos) | ✅ não atrapalha. Runner próprio: jobs e cache do Actions funcionam (pnpm 160 MB salvo; cache de camadas Docker `type=gha` gravado). Máquina do GitHub: os jobs do #64 também começaram às 16:40Z, então hoje não há bloqueio na conta (cancelados). Artefatos: nenhum workflow da Lojinha sobe, não testado. Uso de minutos não lido: a API pede o escopo `user` no `gh` |
+| 1.7 | Deploy de teste com o repo privado: rc no ITODEV, `/api/health` ok | ✅ o Cubeship clonou a Lojinha privada (deploy 1085 de `v0.1.55-rc`, 16:41Z, health `{"ok":true,"db":true}`). O job `release / cut` do kit (ensaio) rodou no PC (run 48602390724). O deploy pelo kit no PC acontece no 1º rc depois do kit 1.5.0: o Deploy manual não dá para disparar porque `deploy.yml` não está na `main` da Lojinha |
+| 1.8 | Anotar o tempo do CI no PC | ✅ 3 runners: 1ª rodada (fria) 11 min 13 s; 2ª (com cache) 10 min 10 s, puxada pelo `e2e (2 of 2)`. Máquina do GitHub, últimas 5 rodadas: 10 min 24 s a 17 min 14 s |
 | 1.9 | Com o sim do Gabriel: merge do PR do kit no `master` e release 1.5.0; depois um PR na Lojinha volta os callers para `@v1` | ⏳ |
 
 ## Fase 2: totem, depois NPAC ⏳
@@ -86,4 +86,5 @@ A Lojinha virou privada em 10/12/2026 ~13h40. Só tem ambiente de teste (ITODEV)
 
 ## Notas
 
-- ⏳ A provar no PR de teste (1.5): `vars.RUNS_ON` lido dentro do workflow reutilizável do kit é o do repo que chama.
+- ✅ 10/12/2026: `vars.RUNS_ON` dentro do workflow reutilizável do kit é o do repo que chama (os jobs `pr-checks / *` pediram `release-kit`).
+- 10/12/2026: o cache do Actions da Lojinha está em 10,6 GB (200 entradas), acima dos 10 GB grátis por repo: o GitHub apaga as mais antigas. Não bloqueia.
