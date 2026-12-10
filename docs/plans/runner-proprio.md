@@ -1,0 +1,90 @@
+# Plano: repos de cliente privados, com o CI rodando no PC do Gabriel
+
+**Objetivo:** tirar da internet o código e a auditoria dos clientes (Lojinha, totem, NPAC) sem pagar minutos de Actions.
+
+**Status:** 🔨 fase 1 pronta no PC (10/12/2026); falta o sim do Gabriel para o kit 1.5.0 (1.9). Legenda: ⏳ pendente · 🔨 fazendo · ✅ pronto · ❌ travado.
+
+## Como funciona, em uma linha
+
+`PR aberto → GitHub avisa o PC → o PC roda os jobs dentro do Docker → o resultado volta para o PR`
+
+O programa que faz isso se chama *runner*. Em repositório privado, o GitHub não cobra os minutos de um runner próprio.
+
+## Ligar e desligar (PowerShell, na pasta do kit)
+
+| Quero | Comando |
+|:--|:--|
+| Ligar os runners de um repo (3 por padrão) | `.\runner\ligar.ps1 Kaina-Ribeiro/lojinha-do-cafezin` |
+| Ligar com mais runners | `.\runner\ligar.ps1 Kaina-Ribeiro/npac-corporation-crm -Runners 4` |
+| Mandar os jobs do repo para o PC (uma vez por repo) | `gh variable set RUNS_ON --body release-kit --repo <dono>/<repo>` |
+| Desligar todos (os jobs esperam na fila) | `.\runner\desligar.ps1` |
+| Desligar só um repo | `.\runner\desligar.ps1 Kaina-Ribeiro/lojinha-do-cafezin` |
+| Voltar para a máquina do GitHub (paga em repo privado) | `gh variable delete RUNS_ON --repo <dono>/<repo>` |
+| Recomeçar do zero (ou o runner ficou 14 dias desligado e o GitHub o esqueceu) | `.\runner\desligar.ps1 <dono>/<repo> -Apagar`, depois `ligar.ps1` |
+
+- O `ligar.ps1` recusa repo que não seja `PRIVATE`.
+- O token de registro vai só para `runner/<repo>.env` (ignorado pelo git) e nunca é impresso. Ele vale 1 hora e só serve para registrar.
+- Os contêineres têm `restart: unless-stopped`: voltam sozinhos quando o Docker Desktop liga.
+
+## Decisões (não revisitar)
+
+- **Máquina por variável:** `runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}` nos workflows reutilizáveis do kit (`release.yml`, `pr-checks.yml`, `deploy-test.yml`) e no CI próprio de cada repo. Sem a variável, tudo como antes. O kit lê `vars.RUNS_ON` direto (não por input), então os callers em `@v1` não mudam.
+- **Runner em contêiner** (`runner/` no kit): imagem oficial do GitHub (`ghcr.io/actions/actions-runner`) + `xz` e `zstd`. Nada instalado no Windows. Nenhuma pasta do PC montada.
+- **Docker-in-Docker, um motor por runner** (troca: o contêiner do motor roda `privileged` dentro da VM do Docker Desktop e cada runner baixa as próprias imagens; em troca, dois jobs nunca disputam a porta 5435 e um job não vê os contêineres do PC). O runner divide a rede com o seu motor, então `localhost:5435` funciona como na máquina do GitHub.
+- **Só repo privado.** O `release-kit` é público e continua em `ubuntu-latest` (`test.yml`, `kit-release.yml`; o teste do kit garante).
+- Conta pessoal não tem runner compartilhado: um registro por repo.
+
+## Fase 1: piloto na Lojinha 🔨
+
+A Lojinha virou privada em 10/12/2026 ~13h40. Só tem ambiente de teste (ITODEV), sem produção.
+
+| # | Tarefa | Status |
+|---|---|---|
+| 1.1 | Kit: `runs-on` por `RUNS_ON` nos 3 workflows reutilizáveis, com teste em `test/fixtures.sh` | ✅ branch `feat/runner-proprio` |
+| 1.2 | Kit: pasta `runner/` (`docker-compose.yml`, `Dockerfile`, `entrypoint.sh`, `.env.example`, `ligar.ps1`, `desligar.ps1`) e seção no README | ✅ |
+| 1.3 | Registrar 3 runners na Lojinha (`pc-estafeta-lojinha-do-cafezin-1..3`, label `release-kit`) | ✅ online |
+| 1.4 | Criar a variável `RUNS_ON` na Lojinha | ✅ `release-kit` (com o sim do Gabriel). Primeiro tentei JSON: o PowerShell 5.1 pôs um BOM e o `fromJSON` falhou; por isso virou um rótulo simples |
+| 1.5 | PR de teste na Lojinha ([#64](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/64)): `ci.yml` com `RUNS_ON` e callers na branch do kit; todas as verificações verdes no PC | ✅ 6 de 6 verdes, todos em `pc-estafeta-lojinha-do-cafezin-1..3` (runs 48600719694 e 48600721008). Achado: Node 26 (`lts/*`) não traz `corepack`; corrigido no `checks.sh` do kit. Não fazer merge do #64 |
+| 1.6 | Provar se o bloqueio de cobrança atrapalha o runner próprio (jobs, cache, artefatos) | ✅ não atrapalha. Runner próprio: jobs e cache do Actions funcionam (pnpm 160 MB salvo; cache de camadas Docker `type=gha` gravado). Máquina do GitHub: os jobs do #64 também começaram às 16:40Z, então hoje não há bloqueio na conta (cancelados). Artefatos: nenhum workflow da Lojinha sobe, não testado. Uso de minutos não lido: a API pede o escopo `user` no `gh` |
+| 1.7 | Deploy de teste com o repo privado: rc no ITODEV, `/api/health` ok | ✅ o Cubeship clonou a Lojinha privada (deploy 1085 de `v0.1.55-rc`, 16:41Z, health `{"ok":true,"db":true}`). O job `release / cut` do kit (ensaio) rodou no PC (run 48602390724). O deploy pelo kit no PC acontece no 1º rc depois do kit 1.5.0: o Deploy manual não dá para disparar porque `deploy.yml` não está na `main` da Lojinha |
+| 1.8 | Anotar o tempo do CI no PC | ✅ 3 runners: 1ª rodada (fria) 11 min 13 s; 2ª (com cache) 10 min 10 s, puxada pelo `e2e (2 of 2)`. Máquina do GitHub, últimas 5 rodadas: 10 min 24 s a 17 min 14 s |
+| 1.9 | Com o sim do Gabriel: merge do PR do kit no `master` e release 1.5.0; depois um PR na Lojinha volta os callers para `@v1` | ⏳ |
+
+## Fase 2: totem, depois NPAC ⏳
+
+| # | Tarefa | Status |
+|---|---|---|
+| 2.1 | Procurar chaves e senhas no histórico do totem e da NPAC (`gitleaks`). Se achar, trocar a chave antes de tudo | ⏳ |
+| 2.2 | Totem: privado (com o sim do Gabriel), `ligar.ps1`, `RUNS_ON`, `runs-on` do CI próprio, PR verde | ⏳ |
+| 2.3 | NPAC: o mesmo com `-Runners 4`. Se o CI usar `container:` no job, o motor do runner precisa ver `/home/runner/externals` (hoje só `_work` é compartilhado): testar e ajustar o compose | ⏳ |
+| 2.4 | NPAC: um dia de release no ITODEV (rc, deploy de teste), sem tocar em produção. Medir o tempo do CI no PC contra o do GitHub | ⏳ |
+
+## Fase 3: fechar ⏳
+
+| # | Tarefa | Status |
+|---|---|---|
+| 3.1 | `RELEASING.md` e `CLAUDE.md` de cada repo: como ligar o runner e o que fazer com o PC desligado | ⏳ |
+| 3.2 | Limpeza semanal das imagens dos motores (`docker system prune` dentro de cada um), para o disco não encher | ⏳ |
+
+## O que só o Gabriel pode fazer
+
+| # | O quê | Onde |
+|---|---|---|
+| 1 | GitHub Pro (US$ 4/mês): sem ele, os rulesets ficam desligados em repo privado (a API responde 403 "Upgrade to GitHub Pro") | GitHub → Settings → Billing and plans |
+| 2 | Ver por que o Actions travou (pagamento ou limite) e deixar o limite de gasto em US$ 0 | Mesma tela → Spending limits |
+| 3 | Sim para cada repo virar privado | Chat, um repo por vez |
+| 4 | Sim para o kit 1.5.0 entrar no `master` | Chat ou um clique no PR do kit |
+
+## Riscos
+
+| Risco | O que acontece | Saída |
+|---|---|---|
+| PC desligado ou reiniciado pelo Windows Update | O CI fica na fila | Ligar o PC. Emergência: `gh variable delete RUNS_ON` (volta para o GitHub, que cobra em repo privado) |
+| O que já foi público pode ter sido copiado | Tornar privado não apaga cópias | Tratar as falhas abertas da auditoria como conhecidas |
+| A chave de deploy passa pelo PC durante um deploy | É a máquina do Gabriel | Runner só em contêiner, sem pastas pessoais montadas |
+| CI pesado disputa o PC com as sessões | Tudo fica mais lento | 3 runners por repo; `desligar.ps1` |
+
+## Notas
+
+- ✅ 10/12/2026: `vars.RUNS_ON` dentro do workflow reutilizável do kit é o do repo que chama (os jobs `pr-checks / *` pediram `release-kit`).
+- 10/12/2026: o cache do Actions da Lojinha está em 10,6 GB (200 entradas), acima dos 10 GB grátis por repo: o GitHub apaga as mais antigas. Não bloqueia.

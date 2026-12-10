@@ -8,6 +8,7 @@ One kit serves every project. Nothing in it is specific to a project.
 
 - [How it works](#how-it-works)
 - [Add it to a project](#add-it-to-a-project)
+- [Run the CI on your own PC](#run-the-ci-on-your-own-pc-private-repositories): private repositories
 - [Versions and trust](#versions-and-trust)
 - [Reference](#reference): files, tag names, guards
 - [Working on the kit](#working-on-the-kit): tests and kit releases
@@ -208,6 +209,41 @@ and what is in prod.
 | The project still has `.github/scripts/release.mjs` (old install) | Run the step 1 command again with `--force`. It prints how to remove that script and rename the required checks |
 | You want to try a kit change before releasing it | Add `--force --kit-ref <branch>` (in the URL too: `…/release-kit/<branch>/install.sh`) on a sandbox project |
 
+## Run the CI on your own PC (private repositories)
+
+On a private repository, GitHub charges the minutes of its machines. A runner of your own is
+free: `PR opened → GitHub tells your PC → the PC runs the jobs in Docker → the result goes back to the PR`.
+
+Only on a **private** repository. On a public one, a stranger's pull request would run code on your
+PC; `ligar.ps1` refuses it.
+
+1. Start the runners (Docker Desktop on, `gh` logged in as an admin of the repository). From this
+   kit's folder, in PowerShell:
+
+   ```powershell
+   .\runner\ligar.ps1 <owner>/<repo>
+   ```
+
+   Three runners by default (`-Runners 4` for more), each with a Docker engine of its own. They
+   come back by themselves when Docker Desktop starts.
+2. Send the jobs to them, once per repository:
+
+   ```powershell
+   gh variable set RUNS_ON --body release-kit --repo <owner>/<repo>
+   ```
+
+   The kit's jobs read `RUNS_ON`. The project's own workflows use the same line:
+   `runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}`.
+
+| You want to | Do |
+|:--|:--|
+| Stop them (jobs wait in the queue) | `.\runner\desligar.ps1` (all) or `.\runner\desligar.ps1 <owner>/<repo>` |
+| Run on GitHub's machines again | `gh variable delete RUNS_ON --repo <owner>/<repo>` |
+| Start over (or the runner was offline for 14 days, so GitHub forgot it) | `.\runner\desligar.ps1 <owner>/<repo> -Apagar`, then `ligar.ps1` |
+
+The registration token goes only into `runner/<repo>.env`, which git ignores. Nothing of your PC
+is mounted into the containers.
+
 ## Versions and trust
 
 The callers run the kit at `@v1`. Each new `v1.x` of the kit then runs in your repository, with
@@ -236,6 +272,7 @@ curl -fsSL https://raw.githubusercontent.com/Kaina-Ribeiro/release-kit/v1.2.0/in
 | `rulesets/*.json` | Yes, as `.github/rulesets/` | Default branch, version lines and `v*` tags |
 | `RELEASING.md` | Yes | The rules, for the people working on the project |
 | `install.sh` | No | Copies (or downloads) the files above and prints the settings commands |
+| `runner/` | No. Runs on your PC | The self-hosted runner in Docker: `ligar.ps1`, `desligar.ps1`, `docker-compose.yml` |
 | `LICENSE` | No | MIT |
 
 When each job of the release workflow runs:
