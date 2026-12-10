@@ -2,7 +2,7 @@
 
 **Objetivo:** tirar da internet o código e a auditoria dos clientes (Lojinha, totem, NPAC) sem pagar minutos de Actions.
 
-**Status:** 🔨 fase 1 pronta no PC (10/12/2026); falta o sim do Gabriel para o kit 1.5.0 (1.9). Legenda: ⏳ pendente · 🔨 fazendo · ✅ pronto · ❌ travado.
+**Status:** ✅ fase 1 (Lojinha) pronta em 10/12/2026: CI, rc e deploy de teste rodam no PC; kit 1.5.0 lançado. Próxima: fase 2. Legenda: ⏳ pendente · 🔨 fazendo · ✅ pronto · ❌ travado.
 
 ## Como funciona, em uma linha
 
@@ -34,7 +34,7 @@ O programa que faz isso se chama *runner*. Em repositório privado, o GitHub nã
 - **Só repo privado.** O `release-kit` é público e continua em `ubuntu-latest` (`test.yml`, `kit-release.yml`; o teste do kit garante).
 - Conta pessoal não tem runner compartilhado: um registro por repo.
 
-## Fase 1: piloto na Lojinha 🔨
+## Fase 1: piloto na Lojinha ✅
 
 A Lojinha virou privada em 10/12/2026 ~13h40. Só tem ambiente de teste (ITODEV), sem produção.
 
@@ -46,9 +46,9 @@ A Lojinha virou privada em 10/12/2026 ~13h40. Só tem ambiente de teste (ITODEV)
 | 1.4 | Criar a variável `RUNS_ON` na Lojinha | ✅ `release-kit` (com o sim do Gabriel). Primeiro tentei JSON: o PowerShell 5.1 pôs um BOM e o `fromJSON` falhou; por isso virou um rótulo simples |
 | 1.5 | PR de teste na Lojinha ([#64](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/64)): `ci.yml` com `RUNS_ON` e callers na branch do kit; todas as verificações verdes no PC | ✅ 6 de 6 verdes, todos em `pc-estafeta-lojinha-do-cafezin-1..3` (runs 48600719694 e 48600721008). Achado: Node 26 (`lts/*`) não traz `corepack`; corrigido no `checks.sh` do kit. Não fazer merge do #64 |
 | 1.6 | Provar se o bloqueio de cobrança atrapalha o runner próprio (jobs, cache, artefatos) | ✅ não atrapalha. Runner próprio: jobs e cache do Actions funcionam (pnpm 160 MB salvo; cache de camadas Docker `type=gha` gravado). Máquina do GitHub: os jobs do #64 também começaram às 16:40Z, então hoje não há bloqueio na conta (cancelados). Artefatos: nenhum workflow da Lojinha sobe, não testado. Uso de minutos não lido: a API pede o escopo `user` no `gh` |
-| 1.7 | Deploy de teste com o repo privado: rc no ITODEV, `/api/health` ok | ✅ o Cubeship clonou a Lojinha privada (deploy 1085 de `v0.1.55-rc`, 16:41Z, health `{"ok":true,"db":true}`). O job `release / cut` do kit (ensaio) rodou no PC (run 48602390724). O deploy pelo kit no PC acontece no 1º rc depois do kit 1.5.0: o Deploy manual não dá para disparar porque `deploy.yml` não está na `main` da Lojinha |
+| 1.7 | Deploy de teste com o repo privado: rc no ITODEV, `/api/health` ok | ✅ pelo kit, no PC: o merge do #66 gerou `v0.1.57-rc` (job `rc` em `pc-estafeta-lojinha-do-cafezin-3`) e o `deploy-test` publicou no ITODEV em 3 min 13 s (run 48608981387; Cubeship deploy 1091). Health `{"ok":true,"db":true}`. O Deploy manual não dá para disparar porque `deploy.yml` não está na `main` da Lojinha |
 | 1.8 | Anotar o tempo do CI no PC | ✅ 3 runners: 1ª rodada (fria) 11 min 13 s; 2ª (com cache) 10 min 10 s, puxada pelo `e2e (2 of 2)`. Máquina do GitHub, últimas 5 rodadas: 10 min 24 s a 17 min 14 s |
-| 1.9 | Com o sim do Gabriel: merge do PR do kit no `master` e release 1.5.0; depois um PR na Lojinha volta os callers para `@v1` | ⏳ |
+| 1.9 | Com o sim do Gabriel: merge do PR do kit no `master` e release 1.5.0; depois um PR na Lojinha com o `ci.yml` em `RUNS_ON` e os callers em `@v1` | ✅ kit #20 → `d4b70d6`, tags `v1.5.0` e `v1`. Lojinha [#66](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/66) com merge (verde no PC); #64 fechado |
 
 ## Fase 2: totem, depois NPAC ⏳
 
