@@ -1,0 +1,3 @@
+# Registration tokens, written by ligar.ps1.
+*.env
+.env

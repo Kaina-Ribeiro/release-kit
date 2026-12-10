@@ -1,0 +1,51 @@
+# One self-hosted GitHub runner with a Docker engine of its own (Docker-in-Docker). ligar.ps1 starts
+# N copies of this pair for one repository, as compose projects runner-<repo>-<n>.
+#   - The job's containers (Postgres, storage, image builds) run in the pair's engine, not in the
+#     PC's Docker: two jobs never fight over a port, and a job cannot see the PC's containers.
+#   - The runner shares the engine's network, so a service published on 5435 is localhost:5435
+#     in the job, as on GitHub's machine.
+#   - Both see the work folder at the same path, so files the job hands to a container are found.
+#   - Nothing of the PC is mounted. The engine runs privileged, inside Docker Desktop's VM.
+services:
+  docker:
+    image: docker:29-dind
+    privileged: true
+    # Unix socket only, on a volume the runner shares; group 123 is the runner's docker group.
+    command: ["dockerd", "--host=unix:///var/run/docker.sock", "--group=123"]
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    volumes:
+      - socket:/var/run
+      - engine:/var/lib/docker
+      - work:/home/runner/_work
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  runner:
+    build: .
+    image: release-kit-runner:2.339.0
+    network_mode: service:docker
+    depends_on:
+      docker:
+        condition: service_healthy
+    environment:
+      DOCKER_HOST: unix:///var/run/dind/docker.sock
+      REPO: ${REPO:?}
+      RUNNER_NAME: ${RUNNER_NAME:?}
+      RUNNER_LABELS: ${RUNNER_LABELS:-release-kit}
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+    volumes:
+      - socket:/var/run/dind
+      - state:/state
+      - work:/home/runner/_work
+    restart: unless-stopped
+
+volumes:
+  socket:
+  engine:
+  state:
+  work:
