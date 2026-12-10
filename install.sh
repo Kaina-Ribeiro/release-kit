@@ -167,7 +167,9 @@ if [ -n "$old_release" ]; then
   renames="
 Your Release workflow was the old one, with deploy in its menu. The new callers pass DEPLOY_URL
 and the secret DEPLOY_TOKEN; with only CUBESHIP_URL and CUBESHIP_TOKEN set, the next deploy fails
-with \"no deploy adapter is configured\". Copy them to the new names before merging:
+with \"no deploy adapter is configured\", and with DEPLOY_URL alone it fails with \"needs the
+DEPLOY_TOKEN secret\". Copy both to the new names before merging (the secret needs a person: it
+cannot be read back):
 
   gh variable set DEPLOY_URL --repo $repo --body \"\$(gh variable get CUBESHIP_URL --repo $repo)\"
   gh secret set DEPLOY_TOKEN --repo $repo   # paste the CUBESHIP_TOKEN value (secrets cannot be read back)

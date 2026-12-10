@@ -200,7 +200,12 @@ roll back by deploying the previous tag.
   line (or re-run its last Release run) so it gets an rc, then merge again.
 - **`final` refused, "prod does not run vX.Y.Z-rc"**: the release was merged before prod got its
   last rc. Nothing was tagged and the branch stays. Deploy that rc to prod (Actions → Deploy,
-  stage `prod`), then re-run the failed `final` job.
+  stage `prod`), then re-run the failed `final` job. If prod already runs a newer release that
+  has that rc (it moved on while the `final` kept failing), the re-run tags it without a deploy.
+- **`deploy-test`, `deploy` or `final` refused, "needs the DEPLOY_TOKEN secret"**: `DEPLOY_URL`
+  is set but the Cubeship API key is not. Add the secret `DEPLOY_TOKEN`. An install from before
+  `v1.2.0` keeps that key as `CUBESHIP_TOKEN`, which the callers no longer pass: set the same
+  value as `DEPLOY_TOKEN` too. Then re-run the failed run.
 - **`rc` or `final` failed after pushing the tag** (e.g. GitHub could not create the release):
   re-run the failed job. The re-run sees the tag, creates the missing release or prerelease, and
   finishes what the first run left (for `final`: the sync PR, the comments, the branch delete).
@@ -214,12 +219,15 @@ roll back by deploying the previous tag.
 - When an automatic job (`rc`, `deploy-test`, `final`, `cleanup`) fails, the Release run's
   `report` job opens an issue `Release automation failing: <job> on <line>` (label
   `release-kit`) with the run link and the error. Manual runs (Actions → Deploy, cuts) open none.
-- The next failure of the same job on the same line comments on that issue; it never opens a
-  second one. The next success of that job on that line comments `Fixed by <run>` and closes it.
-  A success on another line or job leaves it open.
+- The next failure of the same job on the same line comments on that issue (found by its title,
+  so a label GitHub dropped changes nothing); it never opens a second one. The next success of
+  that job on that line comments `Fixed by <run>` and closes it, with any duplicate an older kit
+  opened. A success on another line or job leaves it open.
 - To act: read the error, find it under "When the automation refuses" above, fix the cause, then
-  re-run the failed job (or push to the line). Do not close the issue by hand while the job still
-  fails: the next failure would open a new one.
+  re-run the failed run (or push to the line). Use **Re-run all jobs**: only that runs the kit's
+  current `@v1`, while "Re-run failed jobs" runs the kit as the first attempt did, without a kit
+  fix released since. Do not close the issue by hand while the job still fails: the next failure
+  would open a new one.
 - If the `report` job cannot reach GitHub, it only warns: the failed job stays red either way.
 
 ## Setup

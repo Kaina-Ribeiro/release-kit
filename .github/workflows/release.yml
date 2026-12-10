@@ -9,7 +9,8 @@
 #
 # When rc, deploy-test, final or cleanup fails, the report job opens one issue per job and line
 # ("Release automation failing: <job> on <line>", label release-kit) with the error from release.mjs
-# (each job's `error` output); the next failure comments on it and the next success closes it.
+# (each job's `error` output); the next failure comments on it (found by title) and the next
+# success closes it, with any duplicate of it.
 #
 # Token: secrets.release_token if set (a GitHub App token or an admin's fine-grained PAT), else the
 # caller's GITHUB_TOKEN. With GITHUB_TOKEN, sync PRs, tags and branches it creates do not trigger

@@ -7,6 +7,8 @@
 // <dir>/refuse-pulls-from holds a branch name, opening a PR from that branch answers 403, like a
 // repository whose settings do not let GitHub Actions create pull requests. If <dir>/fail-next-release
 // exists, the next release creation answers 500 and removes the file (a GitHub outage after a tag).
+// While <dir>/drop-labels exists, a new issue gets none of its labels, as GitHub silently drops
+// them when the token may not set labels.
 import { createServer } from 'node:http';
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,10 +59,11 @@ createServer((req, res) => {
         && labels.every((l) => i.labels.some((il) => il.name === l))));
     }
     if (path === '/issues' && req.method === 'POST') {
+      const labels = existsSync(join(dir, 'drop-labels')) ? [] : (input.labels ?? []);
       const issue = { number: nextNumber(), state: 'open', title: input.title, body: input.body,
-        labels: (input.labels ?? []).map((name) => ({ name })) };
+        labels: labels.map((name) => ({ name })) };
       issues.push(issue);
-      record(`issue #${issue.number} [${(input.labels ?? []).join(',')}]: ${issue.title}`);
+      record(`issue #${issue.number} [${labels.join(',')}]: ${issue.title}`);
       record(input.body);
       return send(201, issue);
     }

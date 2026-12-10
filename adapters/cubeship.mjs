@@ -220,7 +220,15 @@ export default function create({ dryRun, log, act, warn, fail, Failure, commitOf
 
   return {
     name: 'cubeship',
-    missing: 'DEPLOY_URL and DEPLOY_TOKEN',
+    // What is missing, for the kit's error. A missing token gets a hint: an install from before
+    // v1.2.0 keeps it as the secret CUBESHIP_TOKEN, which the callers no longer pass.
+    get missing() {
+      if (!baseUrl()) return apiToken() ? 'DEPLOY_URL' : 'DEPLOY_URL and DEPLOY_TOKEN';
+      return 'the DEPLOY_TOKEN secret (a Cubeship API key; the callers pass secrets.DEPLOY_TOKEN only, '
+        + 'so a key kept as CUBESHIP_TOKEN from before v1.2.0 must be set as DEPLOY_TOKEN too)';
+    },
+    // Half set up (a URL without a token, or the reverse): the kit names what is missing.
+    partial: () => Boolean(baseUrl() || apiToken()),
     configured: () => Boolean(baseUrl() && apiToken()),
     deploy,
     cancelOlder,
