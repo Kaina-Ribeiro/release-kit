@@ -10,7 +10,8 @@
 # and the kit only tags. With them, each rc deploys to the test targets from here, and manual
 # deploys run from the Deploy workflow (.github/workflows/deploy.yml). The deploy adapter reads
 # vars.DEPLOY_ADAPTER, vars.DEPLOY_COMMAND (your own deploy script), vars.DEPLOY_URL and
-# secrets.DEPLOY_TOKEN; vars.RELEASE_HEALTH_STABLE_S / RELEASE_HEALTH_WAIT_S tune the health check.
+# secrets.DEPLOY_TOKEN (else the names from before v1.2.0, vars.CUBESHIP_URL and
+# secrets.CUBESHIP_TOKEN); vars.RELEASE_HEALTH_STABLE_S / RELEASE_HEALTH_WAIT_S tune the health check.
 name: Release
 
 on:
@@ -49,11 +50,11 @@ jobs:
       dry_run: ${{ inputs.dry_run == true }}
       deploy_adapter: ${{ vars.DEPLOY_ADAPTER }}
       deploy_command: ${{ vars.DEPLOY_COMMAND }}
-      deploy_url: ${{ vars.DEPLOY_URL }}
+      deploy_url: ${{ vars.DEPLOY_URL || vars.CUBESHIP_URL }}
       deploy_test_apps: ${{ vars.DEPLOY_TEST_APPS }}
       deploy_prod_apps: ${{ vars.DEPLOY_PROD_APPS }}
       health_stable_s: ${{ vars.RELEASE_HEALTH_STABLE_S }}
       health_wait_s: ${{ vars.RELEASE_HEALTH_WAIT_S }}
     secrets:
       release_token: ${{ secrets.RELEASE_TOKEN }}
-      deploy_token: ${{ secrets.DEPLOY_TOKEN }}
+      deploy_token: ${{ secrets.DEPLOY_TOKEN || secrets.CUBESHIP_TOKEN }}

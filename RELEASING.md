@@ -203,9 +203,10 @@ roll back by deploying the previous tag.
   stage `prod`), then re-run the failed `final` job. If prod already runs a newer release that
   has that rc (it moved on while the `final` kept failing), the re-run tags it without a deploy.
 - **`deploy-test`, `deploy` or `final` refused, "needs the DEPLOY_TOKEN secret"**: `DEPLOY_URL`
-  is set but the Cubeship API key is not. Add the secret `DEPLOY_TOKEN`. An install from before
-  `v1.2.0` keeps that key as `CUBESHIP_TOKEN`, which the callers no longer pass: set the same
-  value as `DEPLOY_TOKEN` too. Then re-run the failed run.
+  is set but the Cubeship API key does not reach the kit. Add the secret `DEPLOY_TOKEN`; a key
+  kept as `CUBESHIP_TOKEN` (an install from before `v1.2.0`) works too, but only through
+  callers from `v1.4.1` on: reinstall older ones with `install.sh --force`. A re-run keeps the
+  callers of its commit, so a caller change takes effect from the next push or merge.
 - **`rc` or `final` failed after pushing the tag** (e.g. GitHub could not create the release):
   re-run the failed job. The re-run sees the tag, creates the missing release or prerelease, and
   finishes what the first run left (for `final`: the sync PR, the comments, the branch delete).
@@ -287,10 +288,9 @@ becomes `v2`, and each repository moves to it by PR.
      `DEPLOY_TOKEN` secret: a Cubeship API key that can manage the apps. Targets are
      `project/environment/app`, e.g. `npac/itodev/api npac/itodev/web`. The apps must build
      from Git (dockerfile or railpack); the automation sets their `ref` to the tag. The older
-     names `CUBESHIP_URL` and `CUBESHIP_TOKEN` are still read when the new ones are empty, but
-     the callers installed from `v1.2.0` on pass only `DEPLOY_URL` and `DEPLOY_TOKEN`: set those
-     (`install.sh` prints the commands) or the next deploy fails with "no deploy adapter is
-     configured".
+     names `CUBESHIP_URL` and `CUBESHIP_TOKEN` still work when the new ones are empty: the
+     callers pass them in their place (from `v1.4.1` on; callers from `v1.2.0` to `v1.4.0`
+     pass only the new names, so reinstall them with `install.sh --force`).
    The Cubeship health check after each deploy reads Cubeship's live containers, so the key needs view on
    servers (Cubeship's Deploy role has it). Optional variables: `RELEASE_HEALTH_STABLE_S`, how
    long a new container must run without restarting (default `60`; `0` turns the check off), and

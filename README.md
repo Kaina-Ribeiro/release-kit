@@ -146,8 +146,8 @@ before the first release day that needs a prod deploy.
 | `cubeship` | variable `DEPLOY_URL` (the Cubeship API, e.g. `https://cubeship.example.com/api`), secret `DEPLOY_TOKEN` (an API key with the Deploy role) | `project/environment/app`; the app must build from Git |
 
 The kit picks `command` when `DEPLOY_COMMAND` is set, else `cubeship`. `DEPLOY_ADAPTER`
-(`command` or `cubeship`) forces one. The older names `CUBESHIP_URL` and `CUBESHIP_TOKEN` are
-still read by the `cubeship` adapter.
+(`command` or `cubeship`) forces one. The older names `CUBESHIP_URL` and `CUBESHIP_TOKEN` still
+work: the callers pass them when the new names are empty.
 
 - Test: each new rc is deployed by itself. On Cubeship, a newer rc cancels the deploy of an older
   one of the same line; a release and a hotfix wait for each other.
@@ -204,7 +204,7 @@ and what is in prod.
 | You want the newest `RELEASING.md` | Run the step 1 command again with `--force`, then commit the file |
 | You want deploys now | Run the step 1 command again with `--deploy`, then follow step 4 |
 | The kit got a `v2` (a breaking change) | Each project moves to it with a PR |
-| The project's Release workflow still has `deploy` in its menu (install before `v1.2.0`) | Run the step 1 command again with `--force`. It keeps deploys on, adds Actions → Deploy, and prints how to copy `CUBESHIP_URL`/`CUBESHIP_TOKEN` to `DEPLOY_URL`/`DEPLOY_TOKEN` |
+| The project's Release workflow still has `deploy` in its menu (install before `v1.2.0`) | Run the step 1 command again with `--force`. It keeps deploys on and adds Actions → Deploy. `CUBESHIP_URL`/`CUBESHIP_TOKEN` keep working: the callers pass them when `DEPLOY_URL`/`DEPLOY_TOKEN` are empty |
 | The project still has `.github/scripts/release.mjs` (old install) | Run the step 1 command again with `--force`. It prints how to remove that script and rename the required checks |
 | You want to try a kit change before releasing it | Add `--force --kit-ref <branch>` (in the URL too: `…/release-kit/<branch>/install.sh`) on a sandbox project |
 

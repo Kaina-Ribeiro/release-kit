@@ -143,6 +143,10 @@ chamadores antigos não mudam.
   mecanismo do botão de hoje, em outro arquivo.
 - Os dois passam os nomes novos (`DEPLOY_ADAPTER`, `DEPLOY_COMMAND`, `DEPLOY_URL`,
   `DEPLOY_TOKEN`) e não citam o Cubeship.
+  - **Mudou em 10/12/2026 (v1.4.1, PR #19):** sem reserva, a atualização dos chamadores quebrou
+    o deploy do totem-comanda, que tinha só `CUBESHIP_TOKEN` (segredo não se copia). Agora
+    `deploy_url` e `deploy_token` caem para `CUBESHIP_URL` e `CUBESHIP_TOKEN` quando os nomes
+    novos estão vazios. São as únicas linhas que citam o Cubeship.
 
 ---
 

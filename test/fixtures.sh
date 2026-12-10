@@ -624,7 +624,14 @@ check "the release caller offers only the cuts" grep -qF "options: [cut-release,
 check "the release caller has no stage or tag input" not grep -qE "inputs\.(stage|tag)" "$rel"
 check "the deploy caller runs the kit's deploy" grep -qE "^      command: deploy$" "$dep"
 check "the deploy caller is a manual workflow only" not grep -qE "^  (push|pull_request):" "$dep"
-check "no caller names Cubeship" not grep -rqi cubeship "$kit/workflows"
+for f in "$rel" "$dep"; do
+  check "$(basename "$f") falls back to CUBESHIP_URL" grep -qxF '      deploy_url: ${{ vars.DEPLOY_URL || vars.CUBESHIP_URL }}' "$f"
+  check "$(basename "$f") falls back to the CUBESHIP_TOKEN secret" \
+    grep -qxF '      deploy_token: ${{ secrets.DEPLOY_TOKEN || secrets.CUBESHIP_TOKEN }}' "$f"
+  stray=$(grep -i cubeship "$f" | grep -vE '^#|vars\.DEPLOY_URL \|\| vars\.CUBESHIP_URL|secrets\.DEPLOY_TOKEN \|\| secrets\.CUBESHIP_TOKEN')
+  check "$(basename "$f") names Cubeship only there and in its header" [ -z "$stray" ]
+done
+check "pr-checks.yml names no Cubeship" not grep -qi cubeship "$kit/workflows/pr-checks.yml"
 for f in "$rel" "$dep"; do
   for key in $(sed -n '/^    with:/,/^    secrets:/p' "$f" | grep -oE '^      [a-z_]+' | tr -d ' '); do
     check "$(basename "$f") passes $key, which the kit declares" grep -qE "^      $key:$" "$kitrel"
@@ -729,9 +736,9 @@ check "it says to re-run with --force" grep -qF "re-run with --force" <<<"$out"
 out=$(inst "$scratch/inst-c" --force); printf '%s\n' "$out"
 check "an old Release caller with deploy keeps deploys on" [ -f "$scratch/inst-c/$wf/deploy.yml" ]
 check "the new Release offers only the cuts" grep -qF "options: [cut-release, cut-hotfix]" "$scratch/inst-c/$wf/release.yml"
-check "it prints the move to DEPLOY_URL and DEPLOY_TOKEN" \
+check "it says the old names keep working" grep -qF "deploys keep working" <<<"$out"
+check "and prints the optional move to DEPLOY_URL and DEPLOY_TOKEN" \
   grep -qE "gh variable set DEPLOY_URL .*CUBESHIP_URL" <<<"$out"
-check "and why: without it the next deploy fails" grep -qF "no deploy adapter is configured" <<<"$out"
 newrepo inst-d
 (cd "$scratch/inst-d" && inst >/dev/null)
 check "no target: installs into the current folder" [ -f "$scratch/inst-d/$wf/release.yml" ]
