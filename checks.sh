@@ -17,6 +17,12 @@ fi
 
 CHECKS_SCRIPTS=${CHECKS_SCRIPTS:-lint typecheck type-check}
 run() { if [ -n "${CHECKS_DRY_RUN:-}" ]; then echo "+ $*"; else "$@"; fi; }
+# Node 25 and later ship without corepack. GitHub's machine has one installed apart from Node; a
+# self-hosted runner (runner/) does not, so it comes from npm when missing.
+corepack_enable() {
+  if [ -z "${CHECKS_DRY_RUN:-}" ] && ! command -v corepack >/dev/null; then npm install -g --silent corepack; fi
+  run corepack enable
+}
 if [ -n "${CHECKS_DIRS:-}" ]; then
   dirs=$(printf '%s\n' $CHECKS_DIRS)
 elif [ -f package.json ]; then
@@ -32,8 +38,8 @@ while IFS= read -r dir; do
   echo "::group::$dir"
   (
     cd "$dir"
-    if [ -f pnpm-lock.yaml ]; then pm=pnpm; run corepack enable; run pnpm install --frozen-lockfile
-    elif [ -f yarn.lock ] && [ -f .yarnrc.yml ]; then pm=yarn; run corepack enable; run yarn install --immutable
+    if [ -f pnpm-lock.yaml ]; then pm=pnpm; corepack_enable; run pnpm install --frozen-lockfile
+    elif [ -f yarn.lock ] && [ -f .yarnrc.yml ]; then pm=yarn; corepack_enable; run yarn install --immutable
     elif [ -f yarn.lock ]; then pm=yarn; run yarn install --frozen-lockfile
     elif [ -f package-lock.json ]; then pm=npm; run npm ci
     else pm=npm; run npm install
