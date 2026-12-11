@@ -2,7 +2,7 @@
 
 **Objetivo:** tirar da internet o código e a auditoria dos clientes (Lojinha, totem, NPAC) sem pagar minutos de Actions.
 
-**Status:** ✅ fase 1 (Lojinha) pronta em 10/12/2026: CI, rc e deploy de teste rodam no PC; kit 1.5.0 lançado. 🔨 fase 1b (CI rápido como peça do kit) em 11/12/2026. Depois: fase 2. Legenda: ⏳ pendente · 🔨 fazendo · ✅ pronto · ❌ travado.
+**Status:** ✅ fase 1 (Lojinha) pronta em 10/12/2026: CI, rc e deploy de teste rodam no PC; kit 1.5.0 lançado. ✅ fase 1b (CI rápido como peça do kit) pronta em 11/12/2026, kit 1.6.0 lançado. Depois: fase 2. Legenda: ⏳ pendente · 🔨 fazendo · ✅ pronto · ❌ travado.
 
 ## Como funciona, em uma linha
 
@@ -50,7 +50,7 @@ A Lojinha virou privada em 10/12/2026 ~13h40. Só tem ambiente de teste (ITODEV)
 | 1.8 | Anotar o tempo do CI no PC | ✅ 3 runners: 1ª rodada (fria) 11 min 13 s; 2ª (com cache) 10 min 10 s, puxada pelo `e2e (2 of 2)`. Máquina do GitHub, últimas 5 rodadas: 10 min 24 s a 17 min 14 s |
 | 1.9 | Com o sim do Gabriel: merge do PR do kit no `master` e release 1.5.0; depois um PR na Lojinha com o `ci.yml` em `RUNS_ON` e os callers em `@v1` | ✅ kit #20 → `d4b70d6`, tags `v1.5.0` e `v1`. Lojinha [#66](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/66) com merge (verde no PC); #64 fechado |
 
-## Fase 1b: o CI rápido da Lojinha vira peça do kit 🔨
+## Fase 1b: o CI rápido da Lojinha vira peça do kit ✅
 
 Pedido do Gabriel em 11/12/2026 ("A e B"): (A) as melhorias que levaram o CI da Lojinha a ~5 min viram peça do kit, provada na
 Lojinha antes do NPAC; (B) uma medição de base para comparar antes e depois.
@@ -62,7 +62,7 @@ Lojinha antes do NPAC; (B) uma medição de base para comparar antes e depois.
 | 1b.3 | `scope.mjs` + `.github/workflows/ci-scope.yml`: o job `scope` com as regras do projeto em `.github/ci-scope.json` e exemplos conferidos a cada execução | ✅ 10 testes; fixtures verdes |
 | 1b.4 | README: "Run only what a PR needs", "A fast CI on your PC" (cache, um e2e, só o Chromium, `DELETE` no lugar de `TRUNCATE`) e "Measure the CI" | ✅ |
 | 1b.5 | Lojinha: PR de teste com o `ci.yml` chamando o `ci-scope.yml` da branch do kit; regras e os 58 casos do `tests/ci-scope.test.ts` em `.github/ci-scope.json` | ✅ [lojinha#84](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/84) (rascunho, não fazer merge com o pin na branch): 7 de 7 verdes no PC, `scope / scope` em `pc-estafeta-lojinha-do-cafezin-2`. Espera 6m40s, máquina 15m22s (rodou tudo, com o `docker`, porque o PR muda as regras). 55 exemplos conferidos; motor do kit = script antigo nos 757 arquivos do repo, menos o próprio script |
-| 1b.6 | Com o sim do Gabriel: merge do kit e release 1.6.0; PR na Lojinha com `@v1` | ⏳ |
+| 1b.6 | Com o sim do Gabriel: merge do kit e release 1.6.0; PR na Lojinha com `@v1` | ✅ #22 e #23, 1.6.0 no ar. Lojinha#84 com `@v1` na `release/v0.1`: 7 de 7 verdes no PC, espera 6m35s, máquina 13m12s. PR só de texto (lojinha#85, fechado): `test`, `e2e` e `docker` pulados. NPAC sem o `scope`: simulado em 60 PRs, só 10% a menos de máquina (o e2e entra em 57); lá o iPhone ganhou parte própria no e2e (NPAC#317), espera de 7m00s para 5m43s |
 
 ## Fase 2: totem, depois NPAC ⏳
 
