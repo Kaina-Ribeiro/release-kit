@@ -1,0 +1,67 @@
+# Which of the project's CI jobs a pull request needs (scope.mjs), called from the project's own CI as the
+# first job. The rules are the project's (.github/ci-scope.json); the README's "Run only what a PR needs" shows
+# the file and the caller:
+#
+#   jobs:
+#     scope:
+#       uses: Kaina-Ribeiro/release-kit/.github/workflows/ci-scope.yml@v1
+#     test:
+#       needs: scope
+#       if: fromJSON(needs.scope.outputs.jobs).test
+#
+# A skipped job counts as passed in a required check. Not a pull request (a push, a manual run): every job.
+#
+# Inputs:
+#   rules  the rules file, from the repository's root (default: .github/ci-scope.json)
+# Output:
+#   jobs   a JSON object, job → true/false, e.g. {"test":true,"e2e":false}
+#
+# Machine: vars.RUNS_ON, like the kit's other workflows (runner/ on your PC); unset = ubuntu-latest.
+name: CI scope
+
+on:
+  workflow_call:
+    inputs:
+      rules:
+        type: string
+        default: '.github/ci-scope.json'
+    outputs:
+      jobs:
+        description: 'job → true/false, as JSON'
+        value: ${{ jobs.scope.outputs.jobs }}
+
+jobs:
+  scope:
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.scope.outputs.jobs }}
+    steps:
+      # The PR's merge commit and its first parent, the base: their diff is what the PR changes.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .release-kit
+          persist-credentials: false
+      - name: Move the kit out of the project
+        run: mv .release-kit "$RUNNER_TEMP/release-kit"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - name: Which jobs this PR needs
+        id: scope
+        env:
+          RULES: ${{ inputs.rules }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          kit="$RUNNER_TEMP/release-kit/scope.mjs"
+          if [ "$EVENT" = pull_request ] || [ "$EVENT" = pull_request_target ]; then
+            git diff --no-renames --name-only HEAD^1 HEAD | node "$kit" --rules "$RULES" >> "$GITHUB_OUTPUT"
+          else
+            node "$kit" --rules "$RULES" --all >> "$GITHUB_OUTPUT"
+          fi

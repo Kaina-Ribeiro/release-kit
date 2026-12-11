@@ -24,3 +24,16 @@ jobs:
           package-manager-cache: false
       - name: Run the fixtures
         run: bash test/fixtures.sh "" "$RUNNER_TEMP/fx"
+
+  # scope.mjs (the CI scope job) and tools/ci-tempo.mjs: plain Node tests, no repository needed.
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - name: scope.mjs and ci-tempo.mjs
+        run: node --test "test/*.test.mjs"
