@@ -244,6 +244,75 @@ PC; `ligar.ps1` refuses it.
 The registration token goes only into `runner/<repo>.env`, which git ignores. Nothing of your PC
 is mounted into the containers.
 
+### Run only what a PR needs (scope)
+
+On your PC every minute of CI is the PC's time, and a docs-only PR that boots the whole app is waste.
+The kit's `ci-scope.yml` reads the files a PR changes and says which of your CI's jobs it needs:
+`PR → scope job → {"test":true,"e2e":false,…} → the other jobs run or are skipped`. A skipped job
+counts as passed in a required check. A push or a manual run gets every job.
+
+1. Write the rules in `.github/ci-scope.json`: the jobs it decides, what an unknown file needs
+   (default: every job), the rules (first match wins; `match` is a JavaScript regex on the path from
+   the repository's root) and one example per kind of file, which every run checks against the rules:
+
+   ```json
+   {
+     "jobs": ["test", "e2e", "docker"],
+     "unknown": ["test", "e2e"],
+     "rules": [
+       { "match": "^(package\\.json|pnpm-lock\\.yaml|\\.github/workflows/ci\\.yml)$", "jobs": ["test", "e2e", "docker"] },
+       { "match": "^Dockerfile$", "jobs": ["docker"] },
+       { "match": "\\.md$", "jobs": [] },
+       { "match": "(^|/)[^/]+\\.test\\.ts$", "jobs": ["test"] },
+       { "match": "^e2e/", "jobs": ["e2e"] }
+     ],
+     "examples": { "README.md": [], "src/money.test.ts": ["test"], "src/page.tsx": ["test", "e2e"] }
+   }
+   ```
+
+   The rules file itself always runs every job, so the PR that changes a rule proves it. Put your
+   CI's own workflow in the first rule for the same reason. Check the file before you push:
+   `node <kit>/scope.mjs --rules .github/ci-scope.json --check`.
+2. Make it the first job of your CI and let the others ask it:
+
+   ```yaml
+   jobs:
+     scope:
+       uses: Kaina-Ribeiro/release-kit/.github/workflows/ci-scope.yml@v1
+     test:
+       needs: scope
+       if: fromJSON(needs.scope.outputs.jobs).test
+       runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+   ```
+
+   A job that must run on every PR (formatting, the audit) has no `needs: scope`.
+
+### A fast CI on your PC
+
+What took the Lojinha's CI from ~24 min of the PC's work on every PR to a median of 11 min of work
+and 6m42s of wait (its PRs #75, #78 and #79; last 12 runs on 11/12/2026, `tools/ci-tempo.mjs`):
+
+| Do | Why |
+|:--|:--|
+| The scope job above | 9 of its last 60 PRs needed no job at all, and only 20 needed the image |
+| No pnpm cache on your PC: `cache: ${{ !vars.RUNS_ON && 'pnpm' \|\| '' }}` in `setup-node` | The store stays on the runner's disk, so `pnpm install` takes 1 s; the cache only added 27 s of restore and up to 13 s of save per job. Write the test first: `a && '' \|\| b` is always `b`, because an empty text is false |
+| One e2e job, not shards | On one PC, two halves meant two builds, two databases and two servers fighting for the same CPU |
+| Install only the browsers the tests use (`playwright install --with-deps chromium`) | WebKit was installed on every run and used by none |
+| Empty test tables with `DELETE`, not `TRUNCATE`, while the app is serving pages | `TRUNCATE` locks the whole table: 9 deadlocks (`40P01`) per run, gone with row locks |
+
+### Measure the CI
+
+Before and after any change to a CI, from a copy of the kit (needs `gh`):
+
+```bash
+node tools/ci-tempo.mjs <owner>/<repo> [--workflow ci.yml] [--runs 10] [--branch <name>] [--json]
+```
+
+Per run: **wall** (what a PR waits for), **machine** (minutes of work summed over the jobs: on
+GitHub's machines that is the bill, on your PC how long it was busy), **queue** (the longest wait for
+a free machine: busy runners or the PC off) and **where** (PC or GitHub). Then the medians, overall
+and per job. Skipped and cancelled runs do not count.
+
 ## Versions and trust
 
 The callers run the kit at `@v1`. Each new `v1.x` of the kit then runs in your repository, with
@@ -272,6 +341,9 @@ curl -fsSL https://raw.githubusercontent.com/Kaina-Ribeiro/release-kit/v1.2.0/in
 | `rulesets/*.json` | Yes, as `.github/rulesets/` | Default branch, version lines and `v*` tags |
 | `RELEASING.md` | Yes | The rules, for the people working on the project |
 | `install.sh` | No | Copies (or downloads) the files above and prints the settings commands |
+| `scope.mjs` | No. The kit's `ci-scope.yml` runs it | Which of the project's CI jobs a PR needs, from `.github/ci-scope.json` |
+| `.github/workflows/ci-scope.yml` | No. The project's own CI calls it, optional | The `scope` job: its output `jobs` says which jobs follow |
+| `tools/ci-tempo.mjs` | No. Run it from a copy of the kit | A repository's CI timings, per run and per job, PC or GitHub |
 | `runner/` | No. Runs on your PC | The self-hosted runner in Docker: `ligar.ps1`, `desligar.ps1`, `docker-compose.yml` |
 | `LICENSE` | No | MIT |
 
@@ -330,9 +402,10 @@ What the kit refuses, or does by itself, besides tagging. Details in `RELEASING.
 
 ```bash
 bash test/fixtures.sh "" "$(mktemp -d)"
+node --test "test/*.test.mjs"   # scope.mjs and tools/ci-tempo.mjs
 ```
 
-A clean run ends with `✓ all expectations met`. A step that misses prints `✗ MISS` and the
+A clean run of the fixtures ends with `✓ all expectations met`. A step that misses prints `✗ MISS` and the
 script exits 1. `.github/workflows/test.yml` runs it on every pull request and push to `master`.
 
 What it does:

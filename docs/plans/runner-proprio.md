@@ -2,7 +2,7 @@
 
 **Objetivo:** tirar da internet o código e a auditoria dos clientes (Lojinha, totem, NPAC) sem pagar minutos de Actions.
 
-**Status:** ✅ fase 1 (Lojinha) pronta em 10/12/2026: CI, rc e deploy de teste rodam no PC; kit 1.5.0 lançado. Próxima: fase 2. Legenda: ⏳ pendente · 🔨 fazendo · ✅ pronto · ❌ travado.
+**Status:** ✅ fase 1 (Lojinha) pronta em 10/12/2026: CI, rc e deploy de teste rodam no PC; kit 1.5.0 lançado. 🔨 fase 1b (CI rápido como peça do kit) em 11/12/2026. Depois: fase 2. Legenda: ⏳ pendente · 🔨 fazendo · ✅ pronto · ❌ travado.
 
 ## Como funciona, em uma linha
 
@@ -49,6 +49,20 @@ A Lojinha virou privada em 10/12/2026 ~13h40. Só tem ambiente de teste (ITODEV)
 | 1.7 | Deploy de teste com o repo privado: rc no ITODEV, `/api/health` ok | ✅ pelo kit, no PC: o merge do #66 gerou `v0.1.57-rc` (job `rc` em `pc-estafeta-lojinha-do-cafezin-3`) e o `deploy-test` publicou no ITODEV em 3 min 13 s (run 48608981387; Cubeship deploy 1091). Health `{"ok":true,"db":true}`. O Deploy manual não dá para disparar porque `deploy.yml` não está na `main` da Lojinha |
 | 1.8 | Anotar o tempo do CI no PC | ✅ 3 runners: 1ª rodada (fria) 11 min 13 s; 2ª (com cache) 10 min 10 s, puxada pelo `e2e (2 of 2)`. Máquina do GitHub, últimas 5 rodadas: 10 min 24 s a 17 min 14 s |
 | 1.9 | Com o sim do Gabriel: merge do PR do kit no `master` e release 1.5.0; depois um PR na Lojinha com o `ci.yml` em `RUNS_ON` e os callers em `@v1` | ✅ kit #20 → `d4b70d6`, tags `v1.5.0` e `v1`. Lojinha [#66](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/66) com merge (verde no PC); #64 fechado |
+
+## Fase 1b: o CI rápido da Lojinha vira peça do kit 🔨
+
+Pedido do Gabriel em 11/12/2026 ("A e B"): (A) as melhorias que levaram o CI da Lojinha a ~5 min viram peça do kit, provada na
+Lojinha antes do NPAC; (B) uma medição de base para comparar antes e depois.
+
+| # | Tarefa | Status |
+|---|---|---|
+| 1b.1 | `tools/ci-tempo.mjs`: tempo por execução (espera, máquina, fila, PC ou GitHub) e mediana por job | ✅ testes em `test/scope.test.mjs` |
+| 1b.2 | Base medida em 11/12/2026 (últimas execuções verdes) | ✅ Lojinha (12, PC): espera 6m42s, máquina 11m08s, fila 17s. NPAC (10, GitHub): espera 7m00s, máquina 51m44s (60 min faturados por execução), fila 3s |
+| 1b.3 | `scope.mjs` + `.github/workflows/ci-scope.yml`: o job `scope` com as regras do projeto em `.github/ci-scope.json` e exemplos conferidos a cada execução | ✅ 10 testes; fixtures verdes |
+| 1b.4 | README: "Run only what a PR needs", "A fast CI on your PC" (cache, um e2e, só o Chromium, `DELETE` no lugar de `TRUNCATE`) e "Measure the CI" | ✅ |
+| 1b.5 | Lojinha: PR de teste com o `ci.yml` chamando o `ci-scope.yml` da branch do kit; regras e os 58 casos do `tests/ci-scope.test.ts` em `.github/ci-scope.json` | ✅ [lojinha#84](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/84) (rascunho, não fazer merge com o pin na branch): 7 de 7 verdes no PC, `scope / scope` em `pc-estafeta-lojinha-do-cafezin-2`. Espera 6m40s, máquina 15m22s (rodou tudo, com o `docker`, porque o PR muda as regras). 55 exemplos conferidos; motor do kit = script antigo nos 757 arquivos do repo, menos o próprio script |
+| 1b.6 | Com o sim do Gabriel: merge do kit e release 1.6.0; PR na Lojinha com `@v1` | ⏳ |
 
 ## Fase 2: totem, depois NPAC ⏳
 

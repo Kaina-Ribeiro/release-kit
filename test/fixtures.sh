@@ -668,7 +668,7 @@ for f in "$kit"/.github/workflows/*.yml; do
   check "every job of $(basename "$f") has a time limit" \
     [ "$(grep -c '^    runs-on:' "$f")" -eq "$(grep -c '^    timeout-minutes:' "$f")" ]
 done
-for f in release pr-checks deploy-test; do
+for f in release pr-checks deploy-test ci-scope; do
   check "every job of $f.yml runs on vars.RUNS_ON, else ubuntu-latest" \
     not grep -vqxF "    runs-on: \${{ vars.RUNS_ON || 'ubuntu-latest' }}" <(grep '^    runs-on:' "$kit/.github/workflows/$f.yml")
 done
