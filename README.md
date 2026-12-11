@@ -296,7 +296,7 @@ and 6m42s of wait (its PRs #75, #78 and #79; last 12 runs on 11/12/2026, `tools/
 |:--|:--|
 | The scope job above | 9 of its last 60 PRs needed no job at all, and only 20 needed the image |
 | No pnpm cache on your PC: `cache: ${{ !vars.RUNS_ON && 'pnpm' \|\| '' }}` in `setup-node` | The store stays on the runner's disk, so `pnpm install` takes 1 s; the cache only added 27 s of restore and up to 13 s of save per job. Write the test first: `a && '' \|\| b` is always `b`, because an empty text is false |
-| One e2e job, not shards | On one PC, two halves meant two builds, two databases and two servers fighting for the same CPU |
+| On your PC, one e2e job, not shards | On one PC, two halves meant two builds, two databases and two servers fighting for the same CPU. On GitHub's machines each shard gets its own machine, so shards do cut the wait: measure before you merge them |
 | Install only the browsers the tests use (`playwright install --with-deps chromium`) | WebKit was installed on every run and used by none |
 | Empty test tables with `DELETE`, not `TRUNCATE`, while the app is serving pages | `TRUNCATE` locks the whole table: 9 deadlocks (`40P01`) per run, gone with row locks |
 
