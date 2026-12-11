@@ -19,6 +19,7 @@ set -euo pipefail
 turns=${TURNS_DIR:-/turns}
 mine=${TURN_STATE:-/tmp/turn}
 budget=${CI_MEMORY_GB:-6}
+diag=${RUNNER_DIAG:-/home/runner/_diag}
 repo=${GITHUB_REPOSITORY:-}
 repo=${repo##*/}
 job=${GITHUB_JOB:-}
@@ -34,6 +35,17 @@ weight() {
   # More than the budget would wait forever: it runs alone instead.
   [ "$gb" -le "$budget" ] || gb=$budget
   echo "$gb"
+}
+
+# GitHub cancels a job (a newer push, its timeout) by telling the runner, and the runner lets a hook go
+# on. Its log says it: without this, a replaced CI would keep its place in the line, and its runner.
+leave_if_cancelled() {
+  local log
+  log=$(ls -t "$diag"/Worker_*.log 2>/dev/null | head -n 1 || true)
+  if [ -n "$log" ] && grep -qF 'Cancellation/Shutdown message received' "$log"; then
+    echo "Cancelled while waiting for a turn."
+    exit 1
+  fi
 }
 
 give() {
@@ -62,6 +74,7 @@ take() {
   exec {door}>>"$turns/door"
   until flock -n "$door"; do
     if ((SECONDS - told >= 60)); then echo "Waiting for a turn. Running now: $(holders)"; told=$SECONDS; fi
+    leave_if_cancelled
     flock -w 5 "$door" && break
   done
   declare -A have=()
@@ -79,6 +92,7 @@ take() {
     done
     ((got < gb)) || break
     if ((SECONDS - told >= 60)); then echo "Waiting for $gb GB ($got free). Running now: $(holders)"; told=$SECONDS; fi
+    leave_if_cancelled
     sleep 2
   done
   # The keeper inherits the open locks, not the door, and none of the runner's pipes.

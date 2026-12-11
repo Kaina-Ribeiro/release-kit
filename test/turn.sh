@@ -9,7 +9,7 @@ mkdir "$TURNS_DIR"
 failures=0
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; failures=$((failures + 1)); fi; }
 # run <runner> <repo> <job> [seconds to wait for the turn]
-run() { GITHUB_REPOSITORY="me/$2" GITHUB_JOB=$3 TURN_STATE=$tmp/$1 timeout "${4:-5}" bash "$turn" take >"$tmp/$1.log" 2>&1; }
+run() { GITHUB_REPOSITORY="me/$2" GITHUB_JOB=$3 TURN_STATE=$tmp/$1 RUNNER_DIAG=$tmp/diag-$1 timeout "${4:-5}" bash "$turn" take >"$tmp/$1.log" 2>&1; }
 give() { TURN_STATE=$tmp/$1 bash "$turn" give; }
 trap 'for s in "$tmp"/r?; do [ -f "$s" ] && kill "$(cat "$s")" 2>/dev/null; done; rm -rf "$tmp"' EXIT
 
@@ -33,5 +33,11 @@ give r1
 wait
 give r2
 check 'a big job is not passed over by a small one that came later' '[ "$(cat "$tmp/big")" -lt "$(cat "$tmp/small" 2>/dev/null || echo 99999999999999999999)" ]'
+run r1 shop e2e
+mkdir "$tmp/diag-r4"
+(sleep 2; echo '[2026-12-11 INFO Worker] Cancellation/Shutdown message received.' >"$tmp/diag-r4/Worker_1.log") &
+check 'a job cancelled while waiting leaves the line at once' '! run r4 crm e2e 30 && grep -q Cancelled "$tmp/r4.log"'
+check '... and its place is free' 'run r2 shop test'
+give r1; give r2
 [ "$failures" -eq 0 ] && echo 'turn.sh: all passed'
 exit "$failures"

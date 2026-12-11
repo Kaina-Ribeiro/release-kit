@@ -71,7 +71,7 @@ Em 11/12/2026 o NPAC foi para o PC junto com a Lojinha. Os dois CIs juntos pedir
 
 | # | Tarefa | Status |
 |---|---|---|
-| 1c.1 | `runner/turn.sh`: os jobs pesados de todos os repos dividem 6 GB e esperam a vez; os leves não esperam | ✅ 9 testes em `test/turn.sh` |
+| 1c.1 | `runner/turn.sh`: os jobs pesados de todos os repos dividem 6 GB e esperam a vez; os leves não esperam | ✅ 11 testes em `test/turn.sh` |
 | 1c.2 | `runner/limits.conf`: memória, peso de cada job e threads (3/4 do PC) | ✅ |
 | 1c.3 | Runners dos dois repos recriados com o limite, e os dois CIs que caíram rodando juntos | 🔨 |
 | 1c.4 | `timeout-minutes` dos jobs pesados com folga para a espera (Lojinha e NPAC) | ⏳ |

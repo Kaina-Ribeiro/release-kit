@@ -254,7 +254,7 @@ runners of all repositories share one budget, in `runner/limits.conf`:
 | Line | Means |
 |:--|:--|
 | `CI_MEMORY_GB=6` | What the heavy jobs of all repositories may use together. Docker's memory minus ~2 GB |
-| `CI_HEAVY_JOBS=e2e:5 test:2 …` | GB each job needs, by its id in `jobs:` (`<repo>/<job>:<GB>` for one repository's). A job that is not here is light: it never waits |
+| `CI_HEAVY_JOBS=e2e:5 test:1 …` | GB each job needs, by its id in `jobs:` (`<repo>/<job>:<GB>` for one repository's). A job that is not here is light: it never waits |
 | `CI_CPUS=` | The CPU threads the CI may use. Empty: three quarters of the PC's, so the rest is always yours |
 
 Before its first step, a heavy job waits until its GB are free; jobs that fit run together. The wait, and
@@ -264,6 +264,7 @@ runner dies, its GB are free again by themselves (`runner/turn.sh`).
 - **A new heavy job** goes into `CI_HEAVY_JOBS`, or it runs beside the others without asking.
 - **The wait counts in the job's `timeout-minutes`.** Give a heavy job room for it (60), and put the real
   limit on its long step (`timeout-minutes` of the step), so a stuck test still dies soon.
+- A job cancelled while it waits (a newer push) leaves the line at once.
 - After a change in `limits.conf`, run `ligar.ps1` again for each repository, with no job running.
 
 ### Run only what a PR needs (scope)
