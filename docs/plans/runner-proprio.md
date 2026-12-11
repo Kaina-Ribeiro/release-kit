@@ -61,7 +61,7 @@ Lojinha antes do NPAC; (B) uma medição de base para comparar antes e depois.
 | 1b.2 | Base medida em 11/12/2026 (últimas execuções verdes) | ✅ Lojinha (12, PC): espera 6m42s, máquina 11m08s, fila 17s. NPAC (10, GitHub): espera 7m00s, máquina 51m44s (60 min faturados por execução), fila 3s |
 | 1b.3 | `scope.mjs` + `.github/workflows/ci-scope.yml`: o job `scope` com as regras do projeto em `.github/ci-scope.json` e exemplos conferidos a cada execução | ✅ 10 testes; fixtures verdes |
 | 1b.4 | README: "Run only what a PR needs", "A fast CI on your PC" (cache, um e2e, só o Chromium, `DELETE` no lugar de `TRUNCATE`) e "Measure the CI" | ✅ |
-| 1b.5 | Lojinha: PR de teste com o `ci.yml` chamando o `ci-scope.yml` da branch do kit; regras e os 58 casos do `tests/ci-scope.test.ts` em `.github/ci-scope.json` | ⏳ |
+| 1b.5 | Lojinha: PR de teste com o `ci.yml` chamando o `ci-scope.yml` da branch do kit; regras e os 58 casos do `tests/ci-scope.test.ts` em `.github/ci-scope.json` | ✅ [lojinha#84](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/84) (rascunho, não fazer merge com o pin na branch): 7 de 7 verdes no PC, `scope / scope` em `pc-estafeta-lojinha-do-cafezin-2`. Espera 6m40s, máquina 15m22s (rodou tudo, com o `docker`, porque o PR muda as regras). 55 exemplos conferidos; motor do kit = script antigo nos 757 arquivos do repo, menos o próprio script |
 | 1b.6 | Com o sim do Gabriel: merge do kit e release 1.6.0; PR na Lojinha com `@v1` | ⏳ |
 
 ## Fase 2: totem, depois NPAC ⏳
