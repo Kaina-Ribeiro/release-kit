@@ -37,3 +37,5 @@ jobs:
           package-manager-cache: false
       - name: scope.mjs and ci-tempo.mjs
         run: node --test "test/*.test.mjs"
+      - name: runner/turn.sh
+        run: bash test/turn.sh

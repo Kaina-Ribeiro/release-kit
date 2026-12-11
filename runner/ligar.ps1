@@ -8,6 +8,8 @@ release-kit (the runners' label).
 
 Needs: Docker Desktop running, gh logged in as an admin of the repository.
 The registration token goes only into runner\<repo>.env (ignored by git); it is never printed.
+runner\limits.conf says how much of the PC the CI of all repositories may use. After changing it, run
+this again for each repository, with no job running: it recreates the runners.
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Repo,
@@ -24,6 +26,7 @@ if ($visibility -ne 'PRIVATE') {
 $slug = ($Repo -split '/')[1].ToLower()
 $envFile = Join-Path $PSScriptRoot "$slug.env"
 $compose = Join-Path $PSScriptRoot 'docker-compose.yml'
+$limits = Join-Path $PSScriptRoot 'limits.conf'
 $machine = $env:COMPUTERNAME.ToLower()
 
 $token = gh api -X POST "repos/$Repo/actions/runners/registration-token" --jq .token
@@ -31,14 +34,23 @@ if ($LASTEXITCODE -ne 0 -or -not $token) { throw "GitHub gave no registration to
 Set-Content -ErrorAction Stop -Path $envFile -Encoding ascii -Value @("REPO=$Repo", "RUNNER_TOKEN=$token", 'RUNNER_LABELS=release-kit')
 Remove-Variable token
 
+# The CPU threads of limits.conf, or three quarters of them: the rest stays free for whoever uses the PC.
+if (-not ((Get-Content $limits) -match '^CI_CPUS=\S')) {
+  $threads = [int](docker info --format '{{.NCPU}}')
+  if ($LASTEXITCODE -ne 0 -or $threads -lt 1) { throw 'Docker did not answer. Is Docker Desktop on?' }
+  $env:CI_CPUS = "0-$([math]::Max(1, [math]::Floor($threads * 0.75)) - 1)"
+}
+docker volume create release-kit-turns | Out-Null
+
 $names = @()
 for ($i = 1; $i -le $Runners; $i++) {
   $env:RUNNER_NAME = "$machine-$slug-$i"
   $names += $env:RUNNER_NAME
-  docker compose -f $compose --env-file $envFile -p "runner-$slug-$i" up -d --build --quiet-pull
+  docker compose -f $compose --env-file $limits --env-file $envFile -p "runner-$slug-$i" up -d --build --quiet-pull
   if ($LASTEXITCODE -ne 0) { throw "Runner $i of $Repo did not start." }
 }
 Remove-Item Env:RUNNER_NAME
+Remove-Item Env:CI_CPUS -ErrorAction SilentlyContinue
 
 $deadline = (Get-Date).AddSeconds(90)
 do {

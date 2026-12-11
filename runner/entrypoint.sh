@@ -3,6 +3,8 @@
 # identity in /state, so a restart needs no new token. Then waits for jobs.
 set -euo pipefail
 cd /home/runner
+# A turn from before a restart: its process is gone, and its number may now be another one's.
+rm -f /tmp/turn
 identity=(.runner .credentials .credentials_rsaparams)
 if [ -f /state/.runner ]; then
   for f in "${identity[@]}"; do cp "/state/$f" .; done
