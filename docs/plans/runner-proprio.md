@@ -64,6 +64,18 @@ Lojinha antes do NPAC; (B) uma medição de base para comparar antes e depois.
 | 1b.5 | Lojinha: PR de teste com o `ci.yml` chamando o `ci-scope.yml` da branch do kit; regras e os 58 casos do `tests/ci-scope.test.ts` em `.github/ci-scope.json` | ✅ [lojinha#84](https://github.com/Kaina-Ribeiro/lojinha-do-cafezin/pull/84) (rascunho, não fazer merge com o pin na branch): 7 de 7 verdes no PC, `scope / scope` em `pc-estafeta-lojinha-do-cafezin-2`. Espera 6m40s, máquina 15m22s (rodou tudo, com o `docker`, porque o PR muda as regras). 55 exemplos conferidos; motor do kit = script antigo nos 757 arquivos do repo, menos o próprio script |
 | 1b.6 | Com o sim do Gabriel: merge do kit e release 1.6.0; PR na Lojinha com `@v1` | ✅ #22 e #23, 1.6.0 no ar. Lojinha#84 com `@v1` na `release/v0.1`: 7 de 7 verdes no PC, espera 6m35s, máquina 13m12s. PR só de texto (lojinha#85, fechado): `test`, `e2e` e `docker` pulados. NPAC sem o `scope`: simulado em 60 PRs, só 10% a menos de máquina (o e2e entra em 57); lá o iPhone ganhou parte própria no e2e (NPAC#317), espera de 7m00s para 5m43s |
 
+## Fase 1c: limite do PC 🔨
+
+Em 11/12/2026 o NPAC foi para o PC junto com a Lojinha. Os dois CIs juntos pediram mais memória do que os 8 GB do Docker: carga de
+80 a 135 em 16 threads, swap cheio, e o GitHub derrubou todos os jobs no mesmo segundo ("lost communication"). Só o e2e do NPAC usa 4,8 GB.
+
+| # | Tarefa | Status |
+|---|---|---|
+| 1c.1 | `runner/turn.sh`: os jobs pesados de todos os repos dividem 6 GB e esperam a vez; os leves não esperam | ✅ 11 testes em `test/turn.sh` |
+| 1c.2 | `runner/limits.conf`: memória, peso de cada job e threads (3/4 do PC) | ✅ |
+| 1c.3 | Runners dos dois repos recriados com o limite, e os dois CIs que caíram rodando juntos | ✅ verdes ao mesmo tempo em 11/12: Lojinha (5 jobs) em 13 min e NPAC em 20 min, com a espera; carga máxima 22 (antes 135), nenhum runner perdido. Simulação com as execuções reais de 7 dias: mediana de 13 a 16 min e pior caso de 56 min, no dia de 86 execuções |
+| 1c.4 | `timeout-minutes` dos jobs pesados com folga para a espera (a espera conta no tempo do job) | 🔨 Lojinha#87 ✅; NPAC#318 ✅ menos o `static` |
+
 ## Fase 2: totem, depois NPAC ⏳
 
 | # | Tarefa | Status |
@@ -96,7 +108,7 @@ Lojinha antes do NPAC; (B) uma medição de base para comparar antes e depois.
 | PC desligado ou reiniciado pelo Windows Update | O CI fica na fila | Ligar o PC. Emergência: `gh variable delete RUNS_ON` (volta para o GitHub, que cobra em repo privado) |
 | O que já foi público pode ter sido copiado | Tornar privado não apaga cópias | Tratar as falhas abertas da auditoria como conhecidas |
 | A chave de deploy passa pelo PC durante um deploy | É a máquina do Gabriel | Runner só em contêiner, sem pastas pessoais montadas |
-| CI pesado disputa o PC com as sessões | Tudo fica mais lento | 3 runners por repo; `desligar.ps1` |
+| CI pesado disputa o PC com as sessões | Tudo fica mais lento | `runner/limits.conf`: 3/4 das threads e 6 GB para o CI de todos os repos; `desligar.ps1` |
 
 ## Notas
 

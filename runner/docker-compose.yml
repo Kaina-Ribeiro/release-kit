@@ -6,10 +6,14 @@
 #     in the job, as on GitHub's machine.
 #   - Both see the work folder at the same path, so files the job hands to a container are found.
 #   - Nothing of the PC is mounted. The engine runs privileged, inside Docker Desktop's VM.
+#   - The PC stays usable: the CI of all repositories together uses only the CPU threads of CI_CPUS
+#     (the job's own containers live inside the engine's, so they obey it too), and the heavy jobs of
+#     all repositories share CI_MEMORY_GB, taking turns (turn.sh). ligar.ps1 sets both.
 services:
   docker:
     image: docker:29-dind
     privileged: true
+    cpuset: ${CI_CPUS:?}
     # Unix socket only, on a volume the runner shares; group 123 is the runner's docker group.
     command: ["dockerd", "--host=unix:///var/run/docker.sock", "--group=123"]
     environment:
@@ -29,6 +33,7 @@ services:
     build: .
     image: release-kit-runner:2.339.0
     network_mode: service:docker
+    cpuset: ${CI_CPUS:?}
     depends_on:
       docker:
         condition: service_healthy
@@ -38,13 +43,22 @@ services:
       RUNNER_NAME: ${RUNNER_NAME:?}
       RUNNER_LABELS: ${RUNNER_LABELS:-release-kit}
       RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+      ACTIONS_RUNNER_HOOK_JOB_STARTED: /usr/local/bin/turn-take.sh
+      ACTIONS_RUNNER_HOOK_JOB_COMPLETED: /usr/local/bin/turn-give.sh
+      CI_MEMORY_GB: ${CI_MEMORY_GB:?}
+      CI_HEAVY_JOBS: ${CI_HEAVY_JOBS?}
     volumes:
       - socket:/var/run/dind
       - state:/state
       - work:/home/runner/_work
+      - turns:/turns
     restart: unless-stopped
 
 volumes:
+  # One for every repository's runners: ligar.ps1 creates it.
+  turns:
+    external: true
+    name: release-kit-turns
   socket:
   engine:
   state:
