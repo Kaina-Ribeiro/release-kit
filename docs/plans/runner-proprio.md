@@ -73,8 +73,8 @@ Em 11/12/2026 o NPAC foi para o PC junto com a Lojinha. Os dois CIs juntos pedir
 |---|---|---|
 | 1c.1 | `runner/turn.sh`: os jobs pesados de todos os repos dividem 6 GB e esperam a vez; os leves não esperam | ✅ 11 testes em `test/turn.sh` |
 | 1c.2 | `runner/limits.conf`: memória, peso de cada job e threads (3/4 do PC) | ✅ |
-| 1c.3 | Runners dos dois repos recriados com o limite, e os dois CIs que caíram rodando juntos | 🔨 |
-| 1c.4 | `timeout-minutes` dos jobs pesados com folga para a espera (Lojinha e NPAC) | ⏳ |
+| 1c.3 | Runners dos dois repos recriados com o limite, e os dois CIs que caíram rodando juntos | ✅ verdes ao mesmo tempo em 11/12: Lojinha (5 jobs) em 13 min e NPAC em 20 min, com a espera; carga máxima 22 (antes 135), nenhum runner perdido. Simulação com as execuções reais de 7 dias: mediana de 13 a 16 min e pior caso de 56 min, no dia de 86 execuções |
+| 1c.4 | `timeout-minutes` dos jobs pesados com folga para a espera (a espera conta no tempo do job) | 🔨 Lojinha#87 ✅; NPAC#318 ✅ menos o `static` |
 
 ## Fase 2: totem, depois NPAC ⏳
 
