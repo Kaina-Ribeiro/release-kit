@@ -234,11 +234,22 @@ PC; `ligar.ps1` refuses it.
 
    The kit's jobs read `RUNS_ON`. The project's own workflows use the same line:
    `runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}`.
+3. Optional: keep the manual deploy on GitHub's machines, so a deploy to prod or a rollback never
+   waits for a PC that is off or has Docker stopped:
+
+   ```powershell
+   gh variable set DEPLOY_RUNS_ON --body ubuntu-latest --repo <owner>/<repo>
+   ```
+
+   Only Actions → Deploy reads it (prod, rollback, a tag to test). The rc deploy to test after a merge stays
+   on `RUNS_ON`: the merge already needed the PC for its CI. In a private repository each deploy uses GitHub minutes
+   (about 7 for three apps, most of it the 60 s health check of each one).
 
 | You want to | Do |
 |:--|:--|
 | Stop them (jobs wait in the queue) | `.\runner\desligar.ps1` (all) or `.\runner\desligar.ps1 <owner>/<repo>` |
 | Run on GitHub's machines again | `gh variable delete RUNS_ON --repo <owner>/<repo>` |
+| Deploy to prod with the PC off | `gh variable set DEPLOY_RUNS_ON --body ubuntu-latest --repo <owner>/<repo>` (step 3) |
 | Start over (or the runner was offline for 14 days, so GitHub forgot it) | `.\runner\desligar.ps1 <owner>/<repo> -Apagar`, then `ligar.ps1` |
 
 The registration token goes only into `runner/<repo>.env`, which git ignores. Nothing of your PC

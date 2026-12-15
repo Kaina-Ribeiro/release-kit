@@ -668,10 +668,17 @@ for f in "$kit"/.github/workflows/*.yml; do
   check "every job of $(basename "$f") has a time limit" \
     [ "$(grep -c '^    runs-on:' "$f")" -eq "$(grep -c '^    timeout-minutes:' "$f")" ]
 done
+# The manual deploy (Actions → Deploy, prod and rollback) reads DEPLOY_RUNS_ON first: it must not wait for
+# a PC that is off. Every other job runs on RUNS_ON.
+deploy_runs_on="    runs-on: \${{ vars.DEPLOY_RUNS_ON || vars.RUNS_ON || 'ubuntu-latest' }}"
 for f in release pr-checks deploy-test ci-scope; do
-  check "every job of $f.yml runs on vars.RUNS_ON, else ubuntu-latest" \
-    not grep -vqxF "    runs-on: \${{ vars.RUNS_ON || 'ubuntu-latest' }}" <(grep '^    runs-on:' "$kit/.github/workflows/$f.yml")
+  check "every job of $f.yml but the manual deploy runs on vars.RUNS_ON, else ubuntu-latest" \
+    not grep -vqxF -e "    runs-on: \${{ vars.RUNS_ON || 'ubuntu-latest' }}" -e "$deploy_runs_on" <(grep '^    runs-on:' "$kit/.github/workflows/$f.yml")
 done
+check "the manual deploy job of release.yml runs on vars.DEPLOY_RUNS_ON, else vars.RUNS_ON" \
+  grep -qxF "$deploy_runs_on" <(awk '/^  deploy:$/{d=1;next} /^  [a-z-]+:$/{d=0} d' "$kit/.github/workflows/release.yml")
+check "only the manual deploy job reads vars.DEPLOY_RUNS_ON" \
+  [ "$(cat "$kit"/.github/workflows/*.yml | grep -cxF "$deploy_runs_on")" -eq 1 ]
 for f in test kit-release; do
   check "the kit's own $f.yml stays on GitHub's machine (the kit is public)" \
     not grep -vqxF '    runs-on: ubuntu-latest' <(grep '^    runs-on:' "$kit/.github/workflows/$f.yml")

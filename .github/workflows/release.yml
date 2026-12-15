@@ -19,6 +19,8 @@
 # Machine: every job runs on vars.RUNS_ON, read here and not passed as an input, so callers pinned at
 # @v1 need no change. A runner label: release-kit for the runner in runner/ (private repositories
 # only); unset = ubuntu-latest. A plain label, not JSON, so any shell sets it without quoting. Deleting the variable sends the jobs back to GitHub.
+# The manual deploy (Actions → Deploy: prod, rollback, a tag to test) reads vars.DEPLOY_RUNS_ON first
+# (e.g. ubuntu-latest), so it runs while the PC is off; unset = RUNS_ON. The rc deploy to test stays on RUNS_ON.
 # Deploys (optional), through a deploy adapter in adapters/: deploy_test_apps and deploy_prod_apps
 # list the targets, in order; without them nothing is deployed. deploy_adapter picks the adapter
 # (empty: command when deploy_command is set, else cubeship). The command adapter runs the
@@ -272,7 +274,8 @@ jobs:
 
   deploy:
     if: github.event_name == 'workflow_dispatch' && inputs.command == 'deploy'
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    # DEPLOY_RUNS_ON first: a deploy to prod (or a rollback) must not wait for a PC that is off.
+    runs-on: ${{ vars.DEPLOY_RUNS_ON || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 150
     concurrency:
       # Stage test: the queue of the rc deploys (deploy-test.yml), which keeps all that wait.
